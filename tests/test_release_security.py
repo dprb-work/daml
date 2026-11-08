@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Publisher-visible acceptance checks for release security evidence."""
+
+import copy
+import hashlib
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_CHECKS = ("dependencies", "secrets", "sast", "malware")
+SOURCE_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def load_module():
+    name = "release_security"
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError("could not load release_security")
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, {name: module}):
+        spec.loader.exec_module(module)
+    return module
+
+
+class SecurityEvidenceAdmissionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        security = self.root / "security"
+        security.mkdir()
+        policy = {
+            "schema": 1,
+            "max_evidence_age_hours": 24,
+            "max_database_age_hours": 24,
+            "tools": {
+                "trivy": {
+                    "version": "0.76.2",
+                    "image": "trivy@sha256:" + "1" * 64,
+                },
+                "semgrep": {
+                    "version": "1.184.0",
+                    "image": "semgrep@sha256:" + "2" * 64,
+                },
+                "clamav": {
+                    "version": "1.5.4",
+                    "image": "clamav@sha256:" + "3" * 64,
+                },
+            },
+            "dependency_files": ["Cargo.lock"],
+            "sast_rule_ids": ["local-rule"],
+            "sast_extensions": [".py", ".ts", ".js", ".jsx", ".rs"],
+        }
+        (security / "policy.json").write_text(
+            json.dumps(policy) + "\n", encoding="utf-8"
+        )
+        self.policy_bytes = (security / "policy.json").read_bytes()
+        (security / "semgrep.yml").write_text(
+            "rules:\n"
+            "  - id: local-rule\n"
+            "    languages: [python]\n"
+            "    message: Avoid dynamic evaluation.\n"
+            "    severity: ERROR\n"
+            "    pattern: eval($VALUE)\n",
+            encoding="utf-8",
+        )
+        self.rules_bytes = (security / "semgrep.yml").read_bytes()
+        self.policy_sha = hashlib.sha256(
+            (security / "policy.json").read_bytes()
+        ).hexdigest()
+        self.rules_sha = hashlib.sha256(
+            (security / "semgrep.yml").read_bytes()
+        ).hexdigest()
+        self.tools = policy["tools"]
+        self.now = datetime.now(timezone.utc)
+        self.database = {
+            "updated_at": self.now.isoformat(),
+            "downloaded_at": self.now.isoformat(),
+            "sha256": "c" * 64,
+        }
+        self.malware_database = {
+            "refreshed_at": self.now.isoformat(),
+            **{
+                name: {
+                    "version": 1,
+                    "built_at": self.now.isoformat(),
+                    "sha256": "d" * 64,
+                }
+                for name in ("daily", "main", "bytecode")
+            },
+        }
+        self.assets = [
+            {
+                "filename": "daml.tar.gz",
+                "sha256": "a" * 64,
+                "size": 123,
+                "kind": "archive",
+                "target": "release/daml.tar.gz",
+            }
+        ]
+        self.module = load_module()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def evidence(self):
+        checks = []
+        for check in REQUIRED_CHECKS:
+            tool_name = (
+                "trivy"
+                if check in ("dependencies", "secrets")
+                else ("clamav" if check == "malware" else "semgrep")
+            )
+            row = {
+                "id": check,
+                "status": "passed",
+                "tool": {
+                    "name": tool_name,
+                    "version": self.tools[tool_name]["version"],
+                    "image": self.tools[tool_name]["image"],
+                    "image_id": "sha256:" + "e" * 64,
+                },
+                "findings": 0,
+                "coverage": {"complete": True},
+            }
+            if check == "dependencies":
+                row["database"] = copy.deepcopy(self.database)
+            elif check == "malware":
+                row["database"] = copy.deepcopy(self.malware_database)
+            checks.append(row)
+        return {
+            "schema": 1,
+            "source_sha": SOURCE_SHA,
+            "assets": copy.deepcopy(self.assets),
+            "policy_sha256": self.policy_sha,
+            "rules_sha256": self.rules_sha,
+            "scanned_at": self.now.isoformat(),
+            "status": "passed",
+            "checks": checks,
+        }
+
+    def assert_rejected(self, evidence, *, source_sha=SOURCE_SHA, assets=None):
+        with self.assertRaises(ValueError):
+            self.module.validate_evidence(
+                self.root,
+                evidence,
+                source_sha=source_sha,
+                assets=self.assets if assets is None else assets,
+            )
+
+    def test_exact_source_and_asset_identity_is_admitted(self):
+        self.module.validate_evidence(
+            self.root, self.evidence(), source_sha=SOURCE_SHA, assets=self.assets
+        )
+
+    def test_source_or_asset_identity_mismatch_is_rejected(self):
+        self.assert_rejected(self.evidence(), source_sha="f" * 40)
+        changed = copy.deepcopy(self.assets)
+        changed[0]["sha256"] = "b" * 64
+        self.assert_rejected(self.evidence(), assets=changed)
+
+    def test_policy_and_rules_are_bound_to_current_bytes(self):
+        evidence = self.evidence()
+        (self.root / "security" / "policy.json").write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "max_evidence_age_hours": 12,
+                    "max_database_age_hours": 24,
+                    "tools": self.tools,
+                    "dependency_files": ["Cargo.lock"],
+                    "sast_rule_ids": ["local-rule"],
+                    "sast_extensions": [".py", ".ts", ".js", ".jsx", ".rs"],
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self.assert_rejected(evidence)
+        (self.root / "security" / "policy.json").write_bytes(self.policy_bytes)
+        evidence = self.evidence()
+        changed_rules = self.rules_bytes.replace(
+            b"dynamic evaluation", b"changed evaluation"
+        )
+        (self.root / "security" / "semgrep.yml").write_bytes(changed_rules)
+        self.assert_rejected(evidence)
+
+    def test_missing_duplicate_extra_or_failed_required_check_is_rejected(self):
+        evidence = self.evidence()
+        evidence["checks"].pop()
+        self.assert_rejected(evidence)
+        evidence = self.evidence()
+        evidence["checks"].append(copy.deepcopy(evidence["checks"][0]))
+        self.assert_rejected(evidence)
+        evidence = self.evidence()
+        extra = copy.deepcopy(evidence["checks"][0])
+        extra["id"] = "unconfigured"
+        evidence["checks"].append(extra)
+        self.assert_rejected(evidence)
+        for row_status in ("findings", "error"):
+            evidence = self.evidence()
+            evidence["checks"][0]["status"] = row_status
+            evidence["status"] = "failed" if row_status == "findings" else "incomplete"
+            self.assert_rejected(evidence)
+
+    def test_overall_pass_cannot_hide_missing_or_failed_scanner(self):
+        evidence = self.evidence()
+        evidence["checks"] = [row for row in evidence["checks"] if row["id"] != "sast"]
+        self.assert_rejected(evidence)
+        evidence = self.evidence()
+        evidence["checks"][2]["status"] = "error"
+        self.assert_rejected(evidence)
+
+    def test_stale_future_and_invalid_timestamps_are_rejected(self):
+        for timestamp in (
+            (self.now - timedelta(days=3)).isoformat(),
+            (self.now + timedelta(days=3)).isoformat(),
+            "not-a-timestamp",
+        ):
+            evidence = self.evidence()
+            evidence["scanned_at"] = timestamp
+            self.assert_rejected(evidence)
+
+
+if __name__ == "__main__":
+    unittest.main()

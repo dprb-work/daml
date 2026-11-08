@@ -228,3 +228,25 @@ distributed packages.
 
 The [cron syntax contract](docs/syntax.md#cron-literals) owns supported expression
 behavior and the boundary between a validated pattern and scheduler execution.
+
+## Release security engines
+
+Deliberate release preparation uses external scanner executables in official
+container images, pinned by immutable digest in `security/policy.json`. They are
+release tooling, not new dependencies bundled into DAML's native, Python, browser
+or editor payloads:
+
+- [Trivy](https://github.com/aquasecurity/trivy), Apache-2.0: known dependency
+  vulnerabilities and current-snapshot secrets. Its supported lock formats include
+  Cargo, uv and npm/pnpm inputs. This is not full Git-history secret coverage.
+- [Semgrep CE](https://semgrep.dev/docs/licensing), LGPL-2.1 engine: runs the
+  locally authored `security/semgrep.yml` rules, not fetched commercial/registry
+  rules. Community single-function analysis is not paid cross-file analysis.
+- [ClamAV](https://docs.clamav.net/), GPLv2: scans the admitted delivered artifacts
+  with the recorded signature database. A clean result is not proof that all
+  unknown malware or application vulnerabilities are absent.
+
+Preparation obtains public tool/advisory/signature data without mounting source;
+scan containers have no network access. No source/report upload, platform login
+or malware-sample submission is part of the suite. `docs/development/releases.md`
+owns invocation, evidence admission and separate publication authority.
