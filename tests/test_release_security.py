@@ -5,6 +5,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -340,6 +341,39 @@ class DependencyInventoryTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             self.module._expected_packages(lock)
+
+
+class ContainerOwnershipTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_module()
+
+    def test_rootless_docker_uses_root_inside_user_namespace(self):
+        result = subprocess.CompletedProcess(
+            ["docker", "info"], 0, stdout=b'["name=rootless","name=seccomp"]'
+        )
+        with patch.object(self.module, "_command", return_value=result):
+            self.assertEqual(self.module._container_user(["docker"]), "0:0")
+
+    def test_rootful_docker_uses_effective_host_ids(self):
+        result = subprocess.CompletedProcess(
+            ["docker", "info"], 0, stdout=b'["name=seccomp,profile=default"]'
+        )
+        with (
+            patch.object(self.module, "_command", return_value=result),
+            patch.object(self.module.os, "geteuid", return_value=1001),
+            patch.object(self.module.os, "getegid", return_value=1002),
+        ):
+            self.assertEqual(self.module._container_user(["docker"]), "1001:1002")
+
+    def test_invalid_docker_security_options_are_rejected(self):
+        for output in (b"{}", b'["name=seccomp", 1]', b"not json"):
+            result = subprocess.CompletedProcess(["docker", "info"], 0, stdout=output)
+            with (
+                self.subTest(output=output),
+                patch.object(self.module, "_command", return_value=result),
+                self.assertRaises(ValueError),
+            ):
+                self.module._container_user(["docker"])
 
 
 if __name__ == "__main__":

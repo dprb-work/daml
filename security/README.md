@@ -47,6 +47,18 @@ otherwise the current context is used. The module never changes shared defaults
 or provisions a daemon. Only local Unix-socket contexts are admitted. Use the
 existing rootless context on the authoring host; CI may use its existing daemon.
 
+Before each default-user container invocation, read-only `docker info`
+`SecurityOptions` determines the ownership mapping. Rootless execution uses
+container `0:0`, which maps to the daemon owner's host identity. Rootful execution
+uses the caller's effective host UID/GID, so private snapshots and cache outputs
+remain accessible and removable without added capabilities or host permission
+changes. This applies to metadata calls, database preparation and all scanners.
+FreshClam's explicit image UID/GID override below remains separate.
+
+The rootless pilot does not establish rootful runtime compatibility. Actual
+rootful scanner smoke requires separate evidence from an authorized CI runner;
+the ownership decision can also be checked in isolation without a rootful daemon.
+
 ## Execution and disclosure boundaries
 
 Image pulls and explicit Trivy/FreshClam preparation may use the network. Those

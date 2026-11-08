@@ -373,6 +373,21 @@ def _docker() -> list[str]:
     return ["docker", "--context", context]
 
 
+def _container_user(docker: list[str]) -> str:
+    """Use the host input owner without assuming root has bind-mount access."""
+    options = json.loads(
+        _command(docker + ["info", "--format", "{{json .SecurityOptions}}"]).stdout
+    )
+    _require(
+        isinstance(options, list)
+        and all(isinstance(option, str) for option in options),
+        "invalid Docker security options",
+    )
+    if any(option.split(",", 1)[0] == "name=rootless" for option in options):
+        return "0:0"
+    return f"{os.geteuid()}:{os.getegid()}"
+
+
 def _container(
     docker: list[str],
     image: str,
@@ -382,8 +397,10 @@ def _container(
     *,
     network: bool = False,
     timeout: int = 1800,
-    user: str = "0:0",
+    user: str | None = None,
 ) -> subprocess.CompletedProcess:
+    if user is None:
+        user = _container_user(docker)
     name = "release-security-" + uuid.uuid4().hex
     command = docker + [
         "run",
