@@ -116,6 +116,17 @@ The validator permits these optional check fields in passing proof only as
 `summaries: []` and `summaries_truncated: false`. Older minimal records without
 either optional field remain admissible; nonpassing proof remains rejected.
 
+An incomplete dependency check also retains earlier lock results and bounded
+`failure_detail`: `{failure_count,failures,failures_truncated}`. At most 20
+failures are retained. Each failure has a fixed `code`, relative lock `path` and,
+when applicable, exception-class `cause`. Package omissions also include
+`expected_packages`, `reported_packages`, `missing_count`, up to 20
+`missing_packages` records (`{package,version}`), and `missing_truncated`.
+No exception text, raw scanner JSON or source-scanner stderr is copied.
+Independent locks continue after an inventory/report failure. Completed-lock
+counts and advisory summaries remain visible even though the category is
+incomplete and publication admission rejects it.
+
 `dependencies.database` contains exactly `updated_at`, `downloaded_at` and the
 actual `trivy.db` `sha256`. `malware.database` contains `refreshed_at` plus `daily`,
 `main` and `bytecode`; each archive identity contains integer `version`,
@@ -166,6 +177,16 @@ A fresh image pull or wrapper invocation cannot make an old daily database pass.
   and scans the complete lockfile. This checks known advisories, not dependency
   behavior, provenance or unknown vulnerabilities. Findings across locks may
   count the same advisory repeatedly.
+  A root-only npm lock can prove zero dependencies only when both its root
+  record and adjacent `package.json` have no product, development, optional,
+  peer or bundled dependency declarations. Trivy still scans that lock; coverage
+  records zero required packages rather than inventing a package or skipping it.
+  An unversioned Trivy row is excluded only when the uv lock explicitly declares
+  that name as an unversioned `editable = \".\"` root, no same-named registry entry
+  exists, and Trivy reports matching identity, root relationship and uv analyzer.
+  Coverage names these local exclusions. An unversioned registry or unclassified
+  package remains an error. Registry identities are compared exactly; no alias,
+  name or version normalization fallback hides a mismatch.
 - **Secrets:** Trivy's built-in current-source rules; no Git history. Trivy skips
   files under ten bytes, most binary formats, and built-in allowed paths or
   patterns. This is not a claim that every possible secret is detectable.

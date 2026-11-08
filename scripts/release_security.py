@@ -15,10 +15,11 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import tomllib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 CHECK_TOOLS = {
@@ -56,7 +57,7 @@ def _digest(path: Path) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _timestamp(value: object) -> datetime:
@@ -73,7 +74,7 @@ def _timestamp(value: object) -> datetime:
 
 
 def _fresh(value: object, hours: int, *, at: datetime | None = None) -> None:
-    age = ((at or datetime.now(timezone.utc)) - _timestamp(value)).total_seconds()
+    age = ((at or datetime.now(UTC)) - _timestamp(value)).total_seconds()
     _require(0 <= age <= hours * 3600, "stale or future security timestamp")
 
 
@@ -345,7 +346,7 @@ def validate_evidence(
         )
         if identity in ("dependencies", "malware"):
             _database(check, policy, at)
-            _database(check, policy, datetime.now(timezone.utc))
+            _database(check, policy, datetime.now(UTC))
 
 
 def _command(
@@ -435,7 +436,8 @@ def _container(
             )
         except (OSError, subprocess.SubprocessError):
             error.add_note(
-                "Task-owned container cleanup failed; inspect release-security ownership labels."
+                "Task-owned container cleanup failed; "
+                "inspect release-security ownership labels."
             )
         raise
 
@@ -465,7 +467,7 @@ def _clam_database(directory: Path, refreshed_at: str) -> dict:
         )
         result[name] = {
             "version": int(header[2]),
-            "built_at": datetime.fromtimestamp(int(header[8]), timezone.utc)
+            "built_at": datetime.fromtimestamp(int(header[8]), UTC)
             .isoformat()
             .replace("+00:00", "Z"),
             "sha256": _digest(path),
@@ -548,7 +550,11 @@ def _prepare_engine(docker: list[str], name: str, spec: dict, cache: Path) -> di
             directory.mkdir(parents=True, exist_ok=True)
             config = cache / "freshclam.conf"
             config.write_text(
-                "DatabaseDirectory /database\nDatabaseOwner clamav\nDatabaseMirror database.clamav.net\nTestDatabases yes\nBytecode yes\n",
+                "DatabaseDirectory /database\n"
+                "DatabaseOwner clamav\n"
+                "DatabaseMirror database.clamav.net\n"
+                "TestDatabases yes\n"
+                "Bytecode yes\n",
                 encoding="ascii",
             )
             # The image's observed uid100/gid101 must not call initgroups under
@@ -562,7 +568,12 @@ def _prepare_engine(docker: list[str], name: str, spec: dict, cache: Path) -> di
                     "/bin/sh",
                     [
                         "-c",
-                        'umask 022; freshclam --config-file=/config/freshclam.conf --stdout; result=$?; find /database -mindepth 1 -exec chmod a+rwX {} + || exit 2; exit "$result"',
+                        "umask 022; "
+                        "freshclam --config-file=/config/freshclam.conf --stdout; "
+                        "result=$?; "
+                        "find /database -mindepth 1 "
+                        "-exec chmod a+rwX {} + || exit 2; "
+                        'exit "$result"',
                     ],
                     [
                         (directory, "/database", False),
@@ -607,7 +618,7 @@ def _prepare(policy: dict, cache: Path) -> tuple[list[str], dict]:
                             "database": results[name]["database"],
                         },
                         policy,
-                        datetime.now(timezone.utc),
+                        datetime.now(UTC),
                     )
                 except ValueError:
                     results[name]["database_error"] = "database-stale-or-malformed"
@@ -807,12 +818,41 @@ def _pnpm_inventory(path: Path) -> set[tuple[str, str]]:
 
 def _expected_packages(path: Path) -> set[tuple[str, str]]:
     if path.name == "package-lock.json":
-        packages = _json(path.read_bytes())["packages"]
-        return {
+        document = _json(path.read_bytes())
+        _require(
+            document.get("lockfileVersion") in (2, 3), "unsupported npm lock version"
+        )
+        packages = document["packages"]
+        _require(isinstance(packages, dict), "invalid npm package inventory")
+        expected = {
             (row.get("name") or name.rsplit("node_modules/", 1)[-1], row["version"])
             for name, row in packages.items()
             if name and "version" in row and not row.get("link")
         }
+        if not expected:
+            _require(
+                set(packages) == {""} and isinstance(packages[""], dict),
+                "npm lock lacks an external package inventory",
+            )
+            manifest = _json(_regular(path.parent, "package.json").read_bytes())
+            declarations = (
+                "dependencies",
+                "devDependencies",
+                "optionalDependencies",
+                "peerDependencies",
+            )
+            _require(
+                all(
+                    packages[""].get(field, {}) == {} and manifest.get(field, {}) == {}
+                    for field in declarations
+                )
+                and all(
+                    packages[""].get(field, []) == [] and manifest.get(field, []) == []
+                    for field in ("bundleDependencies", "bundledDependencies")
+                ),
+                "empty npm lock contradicts dependency declarations",
+            )
+        return expected
     if path.name == "pnpm-lock.yaml":
         return _pnpm_inventory(path)
     document = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -897,6 +937,60 @@ def _finding_location(value: object, line: object, names: list[str]) -> tuple[st
     return path, line
 
 
+def _reported_packages(
+    path: Path, rows: list[dict]
+) -> tuple[set[tuple[str, str]], list[str]]:
+    """Exclude only a lock-proven, unversioned uv editable root."""
+    editable_roots = set()
+    registry_names = set()
+    if path.name == "uv.lock":
+        locked = tomllib.loads(path.read_text(encoding="utf-8"))["package"]
+        editable_roots = {
+            row["name"]
+            for row in locked
+            if row.get("source") == {"editable": "."} and "version" not in row
+        }
+        registry_names = {
+            row["name"] for row in locked if "registry" in row.get("source", {})
+        }
+    observed = set()
+    excluded = set()
+    for row in rows:
+        for package in row.get("Packages", []):
+            name = package["Name"]
+            _require(isinstance(name, str) and name, "invalid reported package name")
+            if "Version" not in package:
+                _require(
+                    name in editable_roots
+                    and name not in registry_names
+                    and package.get("ID") == name
+                    and package.get("Relationship") == "root"
+                    and package.get("AnalyzedBy") == "uv",
+                    "unversioned package is not an admitted uv editable root",
+                )
+                excluded.add(name)
+                continue
+            version = package["Version"]
+            _require(
+                isinstance(version, str) and version, "invalid reported package version"
+            )
+            observed.add((name, version))
+    return observed, sorted(excluded)
+
+
+class _DependencyFailure(ValueError):
+    """Carry bounded failure details and results from completed independent locks."""
+
+    def __init__(
+        self, detail: dict, findings: int, coverage: dict, summaries: list[dict]
+    ):
+        super().__init__("dependency-scan-incomplete")
+        self.detail = detail
+        self.findings = findings
+        self.coverage = coverage
+        self.summaries = summaries
+
+
 def _dependencies(
     docker: list[str],
     prepared: dict,
@@ -922,53 +1016,162 @@ def _dependencies(
         or Path(name).name.startswith("requirements")
         and name.endswith(".txt")
     )
-    _require(
-        locks == sorted(policy["dependency_files"]),
-        "required dependency lock inventory differs",
-    )
-    _require(
-        not any(
-            Path(name).name == "Dockerfile" or Path(name).suffix in (".tf", ".tfplan")
-            for name in names
-        ),
-        "new IaC inputs require an explicit reviewed scanner policy",
-    )
+    if locks != sorted(policy["dependency_files"]):
+        differences = [
+            {"code": "required-lock-missing", "path": name}
+            for name in sorted(set(policy["dependency_files"]) - set(locks))
+        ] + [
+            {"code": "unconfigured-lock", "path": name}
+            for name in sorted(set(locks) - set(policy["dependency_files"]))
+        ]
+        raise _DependencyFailure(
+            {
+                "failure_count": len(differences),
+                "failures": differences[:20],
+                "failures_truncated": len(differences) > 20,
+            },
+            0,
+            {},
+            [],
+        )
+    iac = [
+        name
+        for name in names
+        if Path(name).name == "Dockerfile" or Path(name).suffix in (".tf", ".tfplan")
+    ]
+    if iac:
+        raise _DependencyFailure(
+            {
+                "failure_count": len(iac),
+                "failures": [
+                    {"code": "unconfigured-iac-input", "path": name}
+                    for name in iac[:20]
+                ],
+                "failures_truncated": len(iac) > 20,
+            },
+            0,
+            {},
+            [],
+        )
     count = 0
     coverage = {}
     summaries = []
+    failures = []
+    failure_count = 0
     for name in locks:
-        report = _trivy(
-            docker, prepared["tool"]["image"], source, cache, "vuln", "/source/" + name
-        )
-        rows = report.get("Results", [])
-        expected = _expected_packages(source / name)
-        observed = {
-            (package["Name"], package["Version"])
-            for row in rows
-            for package in row.get("Packages", [])
-        }
-        _require(
-            expected and expected <= observed, "required dependency packages omitted"
-        )
-        for row in rows:
-            for finding in row.get("Vulnerabilities", []):
-                count += 1
-                if len(summaries) < SUMMARY_LIMIT:
-                    severity = finding["Severity"]
-                    _require(
-                        severity in {"UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"},
-                        "malformed advisory severity",
-                    )
-                    summaries.append(
+        detail = {"code": "lock-inventory-invalid", "path": name}
+        try:
+            path = source / name
+            expected = _expected_packages(path)
+            _require(
+                expected or path.name == "package-lock.json",
+                "unsupported empty dependency inventory",
+            )
+            detail["code"] = "scanner-execution-or-report-failed"
+            report = _trivy(
+                docker,
+                prepared["tool"]["image"],
+                source,
+                cache,
+                "vuln",
+                "/source/" + name,
+            )
+            rows = report.get("Results", [])
+            detail["code"] = "scanner-package-inventory-invalid"
+            observed, local_roots = _reported_packages(path, rows)
+            missing = expected - observed
+            if missing:
+                detail.update(
+                    code="required-packages-omitted",
+                    expected_packages=len(expected),
+                    reported_packages=len(observed),
+                    missing_count=len(missing),
+                    missing_packages=[
                         {
-                            "id": _finding_identifier(finding["VulnerabilityID"]),
-                            "path": name,
-                            "package": _finding_identifier(finding["PkgName"]),
-                            "version": _finding_identifier(finding["InstalledVersion"]),
-                            "severity": severity,
+                            "package": _finding_identifier(package),
+                            "version": _finding_identifier(version),
                         }
-                    )
-        coverage[name] = {"packages": len(observed), "sha256": _digest(source / name)}
+                        for package, version in sorted(missing)[:20]
+                    ],
+                    missing_truncated=len(missing) > 20,
+                )
+                raise ValueError("required dependency packages omitted")
+            detail["code"] = "lock-input-unreadable"
+            coverage[name] = {
+                "packages": len(observed),
+                "required_packages": len(expected),
+                "sha256": _digest(path),
+                "complete": False,
+                "local_unversioned_packages": local_roots,
+                "empty_dependency_lock": not expected,
+            }
+            detail["code"] = "advisory-record-invalid"
+            for row in rows:
+                for finding in row.get("Vulnerabilities", []):
+                    count += 1
+                    if len(summaries) < SUMMARY_LIMIT:
+                        severity = finding["Severity"]
+                        _require(
+                            severity
+                            in {"UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"},
+                            "malformed advisory severity",
+                        )
+                        summaries.append(
+                            {
+                                "id": _finding_identifier(finding["VulnerabilityID"]),
+                                "path": name,
+                                "package": _finding_identifier(finding["PkgName"]),
+                                "version": _finding_identifier(
+                                    finding["InstalledVersion"]
+                                ),
+                                "severity": severity,
+                            }
+                        )
+            coverage[name]["complete"] = True
+        except (
+            ValueError,
+            OSError,
+            KeyError,
+            TypeError,
+            UnicodeError,
+            subprocess.SubprocessError,
+        ) as error:
+            if detail["code"] == "scanner-execution-or-report-failed":
+                if isinstance(error, subprocess.TimeoutExpired):
+                    detail["code"] = "scanner-timeout"
+                elif isinstance(error, json.JSONDecodeError):
+                    detail["code"] = "scanner-json-invalid"
+                else:
+                    detail["code"] = {
+                        "Trivy execution failed": "scanner-exit-nonzero",
+                        "malformed Trivy report": "scanner-report-invalid",
+                        "security command failed": "container-command-failed",
+                    }.get(str(error), detail["code"])
+            elif detail["code"] == "scanner-package-inventory-invalid":
+                detail["code"] = {
+                    "unversioned package is not an admitted uv editable root": (
+                        "unclassified-unversioned-package"
+                    ),
+                    "invalid reported package name": "reported-package-name-invalid",
+                    "invalid reported package version": (
+                        "reported-package-version-invalid"
+                    ),
+                }.get(str(error), detail["code"])
+            detail["cause"] = type(error).__name__
+            failure_count += 1
+            if len(failures) < 20:
+                failures.append(detail)
+    if failure_count:
+        raise _DependencyFailure(
+            {
+                "failure_count": failure_count,
+                "failures": failures,
+                "failures_truncated": failure_count > len(failures),
+            },
+            count,
+            coverage,
+            summaries,
+        )
     return (
         count,
         {
@@ -1351,7 +1554,7 @@ def run_suite(
                 check["database"] = engine["database"]
             try:
                 if identity in ("dependencies", "malware"):
-                    _database(check, policy, datetime.now(timezone.utc))
+                    _database(check, policy, datetime.now(UTC))
                 if identity == "dependencies":
                     count, coverage, summaries = _dependencies(
                         docker, engine, source, cache, policy, names
@@ -1376,6 +1579,16 @@ def run_suite(
                     summaries_truncated=count > len(summaries),
                 )
                 del check["error"]
+            except _DependencyFailure as error:
+                check.update(
+                    status="error",
+                    error="dependency-scan-incomplete",
+                    failure_detail=error.detail,
+                    findings=error.findings,
+                    coverage={"complete": False, "locks": error.coverage},
+                    summaries=error.summaries,
+                    summaries_truncated=error.findings > len(error.summaries),
+                )
             except (
                 ValueError,
                 OSError,
@@ -1431,6 +1644,28 @@ def run_suite(
     return evidence
 
 
+def print_summary(evidence: dict) -> None:
+    """Expose redacted results even when failed CI retains no bundle."""
+    print(
+        f"Release security: {evidence['status']} (source {evidence['source_sha']})",
+        file=sys.stderr,
+    )
+    for check in evidence["checks"]:
+        print(
+            f"  {check['id']}: {check['status']}; findings={check['findings']}",
+            file=sys.stderr,
+        )
+        if "error" in check:
+            print(f"    error: {check['error']}", file=sys.stderr)
+        for finding in check.get("summaries", []):
+            print("    " + json.dumps(finding, sort_keys=True), file=sys.stderr)
+        if "failure_detail" in check:
+            print(
+                "    " + json.dumps(check["failure_detail"], sort_keys=True),
+                file=sys.stderr,
+            )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "scan", "verify"))
@@ -1457,7 +1692,7 @@ def main() -> int:
             args.cache is not None and not args.cache.exists(),
             "prepare requires a new --cache directory",
         )
-        args.cache.mkdir(parents=True)
+        args.cache.mkdir(mode=0o700, parents=True)
         policy, _, _ = _policy(args.root)
         _, results = _prepare(policy, args.cache)
         print(json.dumps(results, indent=2, sort_keys=True))
@@ -1498,6 +1733,7 @@ def main() -> int:
     )
     with args.output.open("x", encoding="utf-8") as stream:
         stream.write(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
+    print_summary(evidence)
     return int(evidence["status"] != "passed")
 
 

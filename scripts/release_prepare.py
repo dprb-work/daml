@@ -23,7 +23,7 @@ from release_common import (
     source_identity,
     validate_bundle,
 )
-from release_security import run_suite
+from release_security import print_summary, run_suite
 
 
 def prepare(
@@ -131,6 +131,7 @@ def prepare(
     manifest["security"] = run_suite(
         ROOT, out, source_sha=source_sha, assets=manifest["assets"]
     )
+    print_summary(manifest["security"])
     with (out / "RELEASE.json").open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     validate_bundle(

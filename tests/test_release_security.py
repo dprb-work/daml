@@ -8,7 +8,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -77,7 +77,7 @@ class SecurityEvidenceAdmissionTests(unittest.TestCase):
             (security / "semgrep.yml").read_bytes()
         ).hexdigest()
         self.tools = policy["tools"]
-        self.now = datetime.now(timezone.utc)
+        self.now = datetime.now(UTC)
         self.database = {
             "updated_at": self.now.isoformat(),
             "downloaded_at": self.now.isoformat(),
@@ -225,6 +225,121 @@ class SecurityEvidenceAdmissionTests(unittest.TestCase):
             evidence = self.evidence()
             evidence["scanned_at"] = timestamp
             self.assert_rejected(evidence)
+
+
+class DependencyInventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.module = load_module()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_empty_npm_lock_requires_matching_dependency_free_manifest(self):
+        directory = self.root / "npm"
+        directory.mkdir()
+        lock = directory / "package-lock.json"
+        lock.write_text(
+            json.dumps({"lockfileVersion": 3, "packages": {"": {}}}),
+            encoding="utf-8",
+        )
+        (directory / "package.json").write_text(
+            json.dumps({"name": "empty-project"}), encoding="utf-8"
+        )
+        self.assertEqual(self.module._expected_packages(lock), set())
+
+        (directory / "package.json").write_text(
+            json.dumps(
+                {"name": "empty-project", "dependencies": {"declared": "^1.0.0"}}
+            ),
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            self.module._expected_packages(lock)
+
+    def test_uv_report_excludes_only_lock_proven_local_editable_root(self):
+        lock = self.root / "uv.lock"
+        lock.write_text(
+            "version = 1\n"
+            '[[package]]\nname = "daml-config"\nsource = { editable = "." }\n'
+            '[[package]]\nname = "registry-dep"\nversion = "1.2.3"\n'
+            'source = { registry = "https://pypi.org/simple" }\n',
+            encoding="utf-8",
+        )
+        rows = [
+            {
+                "Packages": [
+                    {
+                        "Name": "daml-config",
+                        "ID": "daml-config",
+                        "Relationship": "root",
+                        "AnalyzedBy": "uv",
+                    },
+                    {"Name": "registry-dep", "Version": "1.2.3"},
+                ]
+            }
+        ]
+        self.assertEqual(
+            self.module._reported_packages(lock, rows),
+            ({("registry-dep", "1.2.3")}, ["daml-config"]),
+        )
+
+    def test_uv_registry_package_without_version_is_rejected(self):
+        lock = self.root / "uv.lock"
+        lock.write_text(
+            "version = 1\n"
+            '[[package]]\nname = "registry-dep"\nversion = "1.2.3"\n'
+            'source = { registry = "https://pypi.org/simple" }\n',
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            self.module._reported_packages(
+                lock,
+                [
+                    {
+                        "Packages": [
+                            {
+                                "Name": "registry-dep",
+                                "ID": "registry-dep",
+                                "Relationship": "root",
+                                "AnalyzedBy": "uv",
+                            }
+                        ]
+                    }
+                ],
+            )
+
+    def test_pnpm_v9_peer_snapshots_count_registry_packages_once(self):
+        lock = self.root / "pnpm-lock.yaml"
+        lock.write_text(
+            "lockfileVersion: '9.0'\n"
+            "settings:\n  autoInstallPeers: true\n"
+            "importers:\n  .:\n    dependencies: {}\n"
+            "packages:\n"
+            "  plugin@1.0.0:\n    resolution: {integrity: sha512-example}\n"
+            "  peer@2.0.0: {}\n"
+            "  peer@3.0.0: {}\n"
+            "snapshots:\n"
+            "  plugin@1.0.0(peer@2.0.0):\n    dependencies: {}\n"
+            "  plugin@1.0.0(peer@3.0.0):\n    dependencies: {}\n"
+            "  peer@2.0.0: {}\n"
+            "  peer@3.0.0: {}\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            self.module._expected_packages(lock),
+            {("plugin", "1.0.0"), ("peer", "2.0.0"), ("peer", "3.0.0")},
+        )
+
+    def test_pnpm_unsupported_lockfile_version_is_rejected(self):
+        lock = self.root / "pnpm-lock.yaml"
+        lock.write_text(
+            "lockfileVersion: '8.0'\npackages: {}\nsnapshots: {}\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            self.module._expected_packages(lock)
 
 
 if __name__ == "__main__":
