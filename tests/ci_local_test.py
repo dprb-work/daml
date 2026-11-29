@@ -16,7 +16,7 @@ class LocalGateTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        for relative in ("scripts/ci-plan.py", "scripts/check-changes", "scripts/check-tier", "scripts/scan_dependencies.py", "tests/ci_plan_test.py", ".github/workflows/check.yml"):
+        for relative in ("scripts/ci-plan.py", "scripts/check-changes", "scripts/check-tier", "scripts/scan_dependencies.py", "scripts/check_cargo_age.py", "tests/ci_plan_test.py", ".github/workflows/check.yml"):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / relative, target)
