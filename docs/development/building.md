@@ -77,6 +77,43 @@ CI runs dependency checks separately from the Rust gate. Root `deny.toml` allows
 
 `Cargo.lock` is tracked, and CI uses `--locked` to prevent implicit dependency changes. A toolchain upgrade must update the pin and pass the aggregate gate. DAML's code is MIT licensed; see the root `LICENSE`.
 
+### Local dependency vulnerability scan
+
+Install [OSV-Scanner 2.7.1](https://github.com/google/osv-scanner/releases/tag/v2.7.1)
+on `PATH`, checking the matching release checksum before execution. Its
+9 November 2026 release clears the 72-hour tool cooldown.
+
+```sh
+python3 scripts/scan_dependencies.py
+```
+
+This scans all tracked `Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`,
+and `uv.lock` files, including development and verifier graphs. Findings and
+scanner errors fail the command. Exceptions belong only in an
+`osv-scanner.toml` beside the affected lockfile, using native
+`[[IgnoredVulns]]` entries with `id` and a nonempty `reason`;
+optional `effectiveUntil` dates expire exceptions.
+Package-wide ignores are refused. Do not treat a cooldown or an advisory scan
+as protection against unknown vulnerabilities.
+Configuration is not inherited or merged across directories. The two existing
+Syntect verifier maintenance exceptions stay scoped to that isolated lock;
+they do not exempt shipped graphs.
+
+Each npm project uses `min-release-age=3` (days) in its own `.npmrc`;
+the Python binding uses uv's `exclude-newer = "72 hours"`. Existing locked
+installs remain reproducible. Stable Cargo cannot enforce its experimental
+minimum-publish-age setting, so the local gate checks newly introduced registry
+crate versions against crates.io publication timestamps before other checks.
+New refs or missing comparison history check all current registry versions.
+Metadata errors and versions younger than 72 hours fail closed; local/path/git
+dependencies have no registry release date and are outside that age check.
+
+The local push gate invokes this command on changed lockfiles or scanner
+policy. The existing host daily-report run owns unconditional nightly
+invocation, even on unchanged heads; the orchestrator activates that integration
+separately. Hosted source checks, npm audit, cargo-deny, and the release-only
+Trivy gate remain in place.
+
 ## CI path selection
 
 The path planner classifies changed files before installing heavier tools. See [CI path selection](ci.md) for the recorded workflow contract, path map, check groups, and platform limits. That document describes the workflow at its recorded revision; inspect current workflow files before using it as evidence of current CI behavior.

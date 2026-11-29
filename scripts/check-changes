@@ -18,11 +18,14 @@ if sys.argv[1:] not in ([], ["full"], ["pre-push"]):
 start = time.monotonic()
 head = git("rev-parse", "HEAD").decode().strip()
 full = sys.argv[1:] == ["full"]
+scan_bases = []
 if not full and git("status", "--porcelain"):
     raise SystemExit("local gate requires a clean checkout")
 if sys.argv[1:] == ["pre-push"]:
-    tips = [line.split()[1] for line in sys.stdin if line.strip()]
-    tips = [tip for tip in tips if tip != "0" * 40]
+    updates = [line.split() for line in sys.stdin if line.strip()]
+    updates = [update for update in updates if update[1] != "0" * 40]
+    tips = [update[1] for update in updates]
+    scan_bases = [update[3] for update in updates]
     if not tips:
         raise SystemExit(0)
     if any(tip != head for tip in tips):
@@ -37,6 +40,11 @@ else:
     if raw and not raw.endswith(b"\0"):
         raise SystemExit("incomplete NUL-delimited changed paths")
     paths, mode = raw[:-1].decode().split("\0") if raw else ["*"], "local"
+    if not scan_bases:
+        scan_bases = [base]
+base_arguments = [argument for base in scan_bases for argument in ("--base", base)]
+for command in ("scripts/check_cargo_age.py", "scripts/scan_dependencies.py"):
+    subprocess.run(["python3", command, *base_arguments], check=True)
 subprocess.run(["python3", "tests/ci_plan_test.py"], check=True)
 planner = runpy.run_path(str(root / "scripts/ci-plan.py"))
 selected = planner["plan"](mode, paths)

@@ -32,6 +32,25 @@ documented `scripts/check-changes` command use the planner's `local` route,
 reject dirty or changed outgoing heads, and run every selected group through
 that runner. There is no bypass option or local receipt store.
 
+The gate first checks newly introduced crates.io versions against the Cargo
+sparse index's publication timestamps. The pinned stable Cargo has no native
+minimum-age enforcement; `scripts/check_cargo_age.py` supplies the missing
+72-hour check without changing toolchains. npm and uv apply their native
+cooldowns during resolution.
+
+Before source checks, the local gate invokes `scripts/scan_dependencies.py`.
+It scans every tracked Cargo, npm, and uv lockfile when an outgoing update
+changes a lockfile or scanner policy. A new ref or unavailable base scans
+conservatively; unchanged inputs skip only this advisory scan, not source checks.
+The standalone command always refreshes advisory evidence when no `--base` is
+given. OSV is local-only and does not add hosted jobs or replace existing
+Cargo policy, npm audits, or exact-candidate release security.
+
+The host's existing `bin/daily-report` run owns nightly OSV invocation, including
+unchanged source heads. The orchestrator wires that call at installation;
+repository changes do not activate a schedule. The hosted 03:47 source nightly
+and its unchanged-head optimization remain separate.
+
 Hosted ready-PR runs and the local push gate split the work. The hosted `ready`
 route keeps only the cheap tier, `docs` and `core`, for every path set. The
 `local` route keeps the heavy groups (`dependencies`, `fuzz`, `editors`) that a

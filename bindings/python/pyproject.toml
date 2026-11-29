@@ -43,6 +43,10 @@ dev = [
     "msgspec==0.22.0",
 ]
 
+[tool.uv]
+# Apply a 72-hour publication cooldown to every new dependency resolution.
+exclude-newer = "72 hours"
+
 [tool.maturin]
 module-name = "daml.daml"
 python-source = "python"
