@@ -1,0 +1,14 @@
+# OSV-Scanner exceptions for the root Cargo.lock only. OSV-Scanner reads the
+# osv-scanner.toml in each lock's own directory; there is no inheritance from
+# parent directories and no merging, so this file never applies to nested locks.
+# scripts/scan_dependencies.py checks every such file before scanning.
+#
+# Only advisory-ID exceptions are admitted; package overrides and other keys
+# are refused. Each exception names the advisory ID OSV-Scanner reports
+# (matching also covers that advisory's aliases), a nonempty reason, and
+# optionally a TOML date after which the advisory is reported again:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# reason = "Why this advisory does not affect DAML, with the tracking issue"
+# effectiveUntil = 2027-01-31
