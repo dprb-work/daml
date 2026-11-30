@@ -67,7 +67,7 @@ path set selects, so the push gate and the nightly carry them, not the PR.
 The hosted workflows prepare pinned tools, route the selected groups onto
 parallel clean runners, and report statuses/artifacts. Local execution is
 sequential and uses the prepared developer environment. Hosted PR merge/base
-freshness and draft/metadata admission remain hosted responsibilities.
+freshness and draft admission remain hosted responsibilities.
 The aggregate requires the planned head to remain current, but a moved base no
 longer fails it; combination breakage is caught by the 03:47 UTC scheduled run
 on main. Path selection still uses the base read by the plan.
@@ -138,15 +138,12 @@ receive no new green-night comments. Actions must permit issue writes;
 the orchestrator must also inspect missing/cancelled runs or reporter failures.
 
 
-An `edited` PR event is metadata-only only when `changes` is nonempty, contains
-only `title` or `body`, and each value has exactly a `from` field. A previous
-body may be null. That run skips every later planner step and the heavy wrapper;
-the aggregate is skipped under a distinct non-required name expression, so it
-cannot replace the stable `Check / Required` status. GitHub may display the
-unevaluated expression rather than the intended metadata label. Title/body
-edits use a separate concurrency
-group and do not cancel verification runs. Base edits, mixed edits, and
-malformed changes take the normal full classification path.
+The `Check` workflow does not subscribe to `pull_request: edited`. Title and
+description edits therefore neither start a skipped run that can shadow
+`Check / Required` nor cancel in-progress verification. Base retargets do not
+refresh verification either; push a new commit after retargeting. The aggregate
+checks the target identity while running, but an earlier result is not refreshed
+by a later retarget.
 
 ## Positive documentation map
 
