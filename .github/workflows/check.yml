@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
     inputs:
       mode:
@@ -21,7 +21,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: check-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && (github.event.changes.title != null || github.event.changes.body != null) && 'metadata' || 'verification' }}-${{ github.event_name == 'schedule' || inputs.mode == 'nightly' }}
+  group: check-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'schedule' || inputs.mode == 'nightly' }}
   cancel-in-progress: true
 
 jobs:
@@ -36,41 +36,9 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       base_ref: ${{ steps.plan.outputs.base_ref }}
       draft: ${{ steps.plan.outputs.draft }}
-      metadata_only: ${{ steps.metadata.outputs.metadata_only }}
     steps:
-      - id: metadata
-        name: Classify metadata-only pull-request edits
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          python3 -I - <<'PY'
-          import json, os
-          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as stream:
-              event = json.load(stream)
-          changes = event.get("changes")
-          metadata_only = (
-              os.environ["EVENT_NAME"] == "pull_request"
-              and event.get("action") == "edited"
-              and isinstance(changes, dict)
-              and bool(changes)
-              and set(changes) <= {"title", "body"}
-              and all(
-                  isinstance(change, dict)
-                  and set(change) == {"from"}
-                  and (
-                      isinstance(change["from"], str)
-                      or (key == "body" and change["from"] is None)
-                  )
-                  for key, change in changes.items()
-              )
-          )
-          value = str(metadata_only).lower()
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"metadata_only={value}\n")
-          print(f"Metadata-only pull-request edit: {value}")
-          PY
       - id: pr-context
-        if: steps.metadata.outputs.metadata_only != 'true' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request'
         name: Read current pull-request candidate and target base
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,13 +60,11 @@ jobs:
               output.write(f"draft={str(pull_request['draft']).lower()}\n")
               output.write(f"base_ref={base_ref}\n")
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: steps.metadata.outputs.metadata_only != 'true'
         with:
           fetch-depth: 0
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Run protected planner contract
-        if: steps.metadata.outputs.metadata_only != 'true'
         run: python3 tests/ci_plan_test.py
       - id: previous
         name: Read last successful scheduled head
@@ -114,7 +80,6 @@ jobs:
             echo "::warning::Cannot read last scheduled success; running full source."
           fi
       - id: plan
-        if: steps.metadata.outputs.metadata_only != 'true'
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_DRAFT: ${{ steps.pr-context.outputs.draft || github.event.pull_request.draft }}
@@ -204,7 +169,6 @@ jobs:
     needs: plan
     if: >-
       needs.plan.result == 'success' &&
-      needs.plan.outputs.metadata_only != 'true' &&
       needs.plan.outputs.tier != 'draft' &&
       needs.plan.outputs.mode != 'push' &&
       (contains(fromJSON(needs.plan.outputs.checks || '[]'), 'core') ||
@@ -219,9 +183,9 @@ jobs:
       prepare_release: ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'nightly' }}
 
   required:
-    name: ${{ (github.event_name == 'schedule' || inputs.mode == 'nightly') && 'Nightly source' || (needs.plan.result == 'success' && needs.plan.outputs.metadata_only == 'true' && 'metadata-only' || 'Required') }}
+    name: ${{ (github.event_name == 'schedule' || inputs.mode == 'nightly') && 'Nightly source' || 'Required' }}
     needs: [plan, heavy]
-    if: always() && !(needs.plan.result == 'success' && needs.plan.outputs.metadata_only == 'true')
+    if: always()
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
