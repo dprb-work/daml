@@ -114,6 +114,45 @@ invocation, even on unchanged heads; the orchestrator activates that integration
 separately. Hosted source checks, npm audit, cargo-deny, and the release-only
 Trivy gate remain in place.
 
+### Dependabot version updates
+
+`.github/dependabot.yml` checks the maintained graphs weekly after a three-day
+publication cooldown. Minor/patch updates and major updates have separate groups
+per ecosystem. Major groups are triaged into upgrade cards, then closed rather
+than merged as a routine update.
+
+| Ecosystem | Directories |
+|---|---|
+| Cargo | `/`, `/bindings/browser`, `/bindings/python`, `/fuzz`, `/integrations/verify/syntect` |
+| npm | `/bindings/browser`, `/bindings/browser/verify`, `/integrations/verify`, `/integrations/vscode` |
+| uv | `/bindings/python` |
+| GitHub Actions | `/` |
+
+The VS Code driver has no independent lockfile and is not a separate updater
+graph. Exact Cargo requirements alone are not owner holds.
+
+The browser's `wasm-bindgen` crate stays held until its generator version and
+checksum in `.github/workflows/browser-heavy.yml` and the version check in
+`bindings/browser/scripts/build.mjs` move together. The `@types/vscode` ceiling
+stays at 1.85.0 until the documented API baseline and `engines.vscode` move
+together. Other dependencies remain eligible, including exact-version pins.
+Runtime/toolchain settings, npm overrides, and scanner image pins still need
+coordinated maintenance; adding Dependabot does not update those settings.
+
+Version PRs target the default branch, `main`, through native `dependabot/...`
+branches. No release-branch override or CI exemption is configured. Before
+merging a dependency PR, check out its exact head in a linked worktree and run
+`./scripts/check-changes` through the normal verification gate. Dependency changes
+select full source locally; the cheap hosted checks are not a substitute.
+A changed head needs fresh verification. This configuration enables no
+automatic merges or repository settings.
+
+Dependabot security updates use the default branch and bypass the version-update
+cooldown. The groups apply only to version updates. Security-update availability
+depends on GitHub's ecosystem support and repository settings, which this change
+does not alter. Keep the existing all-lockfile OSV scan, Cargo policy, npm audits,
+nightly checks, and exact-candidate release-security gate.
+
 ## CI path selection
 
 The path planner classifies changed files before installing heavier tools. See [CI path selection](ci.md) for the recorded workflow contract, path map, check groups, and platform limits. That document describes the workflow at its recorded revision; inspect current workflow files before using it as evidence of current CI behavior.
