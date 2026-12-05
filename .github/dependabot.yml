@@ -1,0 +1,91 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories:
+      - /
+      - /bindings/browser
+      - /bindings/python
+      - /fuzz
+      - /integrations/verify/syntect
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      cargo-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      cargo-majors:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major]
+    ignore:
+      # Update with the matching generator in build.mjs and browser-heavy.yml.
+      - dependency-name: wasm-bindgen
+        versions: ["*"]
+  - package-ecosystem: npm
+    directories:
+      - /bindings/browser
+      - /bindings/browser/verify
+      - /integrations/verify
+      - /integrations/vscode
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      npm-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-majors:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major]
+    ignore:
+      # Raise only with the documented VS Code 1.85 API/engine baseline.
+      - dependency-name: "@types/vscode"
+        versions: [">1.85.0"]
+  - package-ecosystem: uv
+    directory: /bindings/python
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      uv-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      uv-majors:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      actions-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+      actions-majors:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [major]

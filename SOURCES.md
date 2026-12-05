@@ -216,10 +216,11 @@ Linux CLI archive, pinned by SHA-256
 This is build tooling, not an additional SDK runtime dependency.
 
 The VSIX producer pins `@vscode/vsce` 4.0.0. Its parent-scoped npm override selects
-`minimatch` 11.0.8 instead of that packager's declared `^10.2.6`, to remediate
+`minimatch` 11.0.10 instead of that packager's declared `^10.2.6`, to remediate
 CVE-2026-118764, [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
-(fixed in 11.0.7), and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)
-(fixed in 11.0.8). The 11 November 2026 release clears the 72-hour cooldown;
+(fixed in 11.0.7), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+(fixed in 11.0.8), and [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)
+(fixed in 11.0.10). The 30 November 2026 release clears the 72-hour cooldown;
 no age exception is needed. Release-side dependency inspection found that VSCE 4.1.0
 and 4.1.1-0 still declare the affected range. This is a bounded local dependency
 override, not upstream endorsement or an advisory suppression. The inspected
