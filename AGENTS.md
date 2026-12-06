@@ -2,9 +2,7 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the relevant documented behavior before editing. Keep the primary checkout read-only; use a linked worktree.
 
-This file holds only DAML's own rules; the general code and style rules are in `docs/conventions.md`, included below. It is a byte-identical copy of project-template's authored `CONVENTIONS.md`: update it by copying, never edit it here. `python3 scripts/check_base_deps.py --template <project-template checkout> .` checks the copy; `scripts/check_base_deps.py` is copied from project-template the same way.
-
-@docs/conventions.md
+This file holds only DAML's own rules; the general code and style rules are in `docs/conventions.md`, included at the end of this file. It is a byte-identical copy of project-template's authored `CONVENTIONS.md`: update it by copying, never edit it here. `python3 scripts/check_base_deps.py --template <project-template checkout> .` checks the copy; `scripts/check_base_deps.py` is copied from project-template the same way.
 
 ## Verification
 
@@ -15,3 +13,5 @@ This file holds only DAML's own rules; the general code and style rules are in `
 - Run `./scripts/check-tier full` for explicit complete source verification. Nightly uses those same source groups, including sanitizer fuzz and real editor/LSP behavior.
 - Follow [building and checks](docs/development/building.md) for tool preparation and [CI ownership](docs/development/ci.md) for real local/hosted differences.
 - Platform packaging and complete release security remain behind the [exact-candidate release gate](.github/workflows/prepare-release.yml). A local check, green PR, or prior nightly cannot substitute for release qualification or human publishing authority.
+
+@docs/conventions.md
