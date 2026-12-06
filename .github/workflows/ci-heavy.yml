@@ -53,6 +53,10 @@ jobs:
               if source != os.environ["EVENT_SHA"]:
                   raise SystemExit("release preparation must qualify this run's source SHA")
           PY
+      - name: Provision the pinned private-information scanner for admission tests
+        run: |
+          python3 -B scripts/scan_private.py provision "$RUNNER_TEMP/gitleaks"
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
       - name: Check shipping versions and source admission regressions
         run: ./scripts/check-tier admission
 
