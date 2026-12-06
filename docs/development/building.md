@@ -4,6 +4,8 @@ Install [Rust through rustup](https://rustup.rs/). Run commands from the reposit
 
 Core checks need Rust and [uv](https://docs.astral.sh/uv/getting-started/installation/). Full source checks also need Node.js at the exact version in `.node-version` (adopted from project-template) with npm, Xvfb, cargo-deny 0.20.2, cargo-fuzz 0.13.2, and the fuzz package's pinned nightly toolchain. CI prepares those tools before invoking the shared command. Python is not a DAML runtime dependency.
 The routed gate also needs Git, Bash, and jq for planner/reporting regressions.
+The push hook and admission/full-source checks also require
+[gitleaks 8.30.1 and the private-information scan](../security.md).
 
 If Cargo is not on your shell's PATH after installing Rust, load its environment:
 

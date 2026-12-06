@@ -23,6 +23,14 @@ lookup steps. Planner and aggregate code run without it. Pull-request paths come
 from a complete `git diff --no-renames --name-only -z` result; invalid or
 unsupported path bytes fail closed instead of truncating the change set.
 
+On existing pull-request events, the `plan` job provisions SHA-256-verified
+gitleaks 8.30.1 and scans the event title and body before planning source checks.
+The existing heavy `versions` job provisions the same scanner for admission
+tests on its separate runner. Findings or scanner errors fail the affected job,
+so `Required` cannot pass. This adds no job or event trigger; later title/body
+edits are not rescanned. See
+[private-information scanning](../security.md).
+
 ## Shared local and hosted source checks
 
 `scripts/ci-plan.py` is the only path-to-check-set owner.

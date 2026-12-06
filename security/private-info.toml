@@ -1,0 +1,32 @@
+# Private host and path shapes that public repositories must not publish.
+# The rules match shapes, not values, so this file itself reveals nothing private.
+# scripts/scan_private.py runs gitleaks with only these rules (no default rule set).
+title = "private-info"
+
+[[rules]]
+id = "tailnet-host"
+description = "Tailscale MagicDNS host name"
+regex = '''(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b'''
+keywords = [".ts.net"]
+
+[[rules]]
+id = "tailnet-ipv4"
+description = "Tailscale address in 100.64.0.0/10"
+regex = '''\b100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\b'''
+keywords = ["100."]
+
+# The range's own network address names the range, not a machine.
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''^100\.64\.0\.0$''']
+
+[[rules]]
+id = "home-path"
+description = "User home directory"
+regex = '''(?i)/(?:home|Users)/[A-Za-z0-9._-]+'''
+keywords = ["/home/", "/users/"]
+
+# Generic example accounts in documentation and hosted runner paths name no person.
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''(?i)^/(?:home|Users)/(?:runner|user|username|example)$''']

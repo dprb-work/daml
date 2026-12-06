@@ -12,6 +12,7 @@ case "${1:?name a check group or full}" in
     python3 -B -m unittest discover -s tests -p test_release_delivery.py
     python3 -B -m unittest discover -s tests -p test_release_security.py
     python3 -B tests/ci_local_test.py
+    python3 -B tests/test_private_scan.py
     ;;
   dependencies)
     cargo deny --locked check

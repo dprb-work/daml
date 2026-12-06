@@ -1,4 +1,6 @@
 #!/bin/sh
 set -eu
 unset $(git rev-parse --local-env-vars)
-exec python3 "$(git rev-parse --show-toplevel)/scripts/check-changes" pre-push
+root=$(git rev-parse --show-toplevel)
+python3 -B "$root/scripts/scan_private.py" commits --remote "$1"
+exec python3 "$root/scripts/check-changes" pre-push

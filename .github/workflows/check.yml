@@ -64,6 +64,14 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Provision the pinned private-information scanner
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 -B scripts/scan_private.py provision "$RUNNER_TEMP/gitleaks"
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - name: Refuse private information in PR title and body
+        if: github.event_name == 'pull_request'
+        run: python3 -B scripts/scan_private.py pull-request
       - name: Run protected planner contract
         run: python3 tests/ci_plan_test.py
       - id: previous

@@ -240,6 +240,13 @@ It runs only in GitHub Actions with PyPI Trusted Publishing; it is neither
 vendored DAML code nor part of any distributed runtime. Configuring this workflow
 does not activate a PyPI publisher or authorize an upload.
 
+The private-information guard ports `scripts/scan_private.py` and
+`security/private-info.toml` unchanged from project-template commit
+[`4fc8ef93f1e4846076ae7c445e343e5d9888dd3f`](https://github.com/dprb-work/project-template/tree/4fc8ef93f1e4846076ae7c445e343e5d9888dd3f).
+It invokes [gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1)
+(MIT) as external development/CI tooling, not a distributed DAML dependency.
+See [private-information scanning](docs/security.md) for scope and setup.
+
 ## Spring cron reference
 
 Cron admission is independently authored Rust against
