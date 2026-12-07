@@ -516,7 +516,7 @@ assertions disabled, and regular expressions use a size-bounded linear engine.
 No custom user Rust callbacks, default factories, templates, or environment reads
 are registered.
 
-The implementation reuses `jsonschema` 0.60.1 (MIT), `serde_json` 1.0.154, and
+The implementation reuses `jsonschema` 0.65.0 (MIT), `serde_json` 1.0.157, and
 `serde` 1.0.229 (both MIT OR Apache-2.0), pinned in Cargo and its lockfile.
 HTTP/file/async retrieval features are disabled; arbitrary-precision support is
 enabled. This does not imply that

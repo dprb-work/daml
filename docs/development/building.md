@@ -110,6 +110,31 @@ New refs or missing comparison history check all current registry versions.
 Metadata errors and versions younger than 72 hours fail closed; local/path/git
 dependencies have no registry release date and are outside that age check.
 
+The required [`security/cargo-age-exceptions.toml`](../../security/cargo-age-exceptions.toml)
+records approved security cooldown exceptions as `[[exception]]` entries with
+`package`, exact `version`, nonempty `advisories` (an array of advisory IDs), and
+nonblank `reason`. The age guard validates this file before checking packages;
+missing or malformed policy fails even for an empty graph. An empty policy is
+`exception = []`. Entries exempt only the named package/version from the age
+refusal, never other versions, publication-metadata failures, or advisory scans.
+This data file makes the security exceptions below enforceable without a
+blanket cooldown bypass.
+
+Security cooldown exception: `serde_json` 1.0.157 fixes
+[RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and
+[RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+The four Cargo graphs (root, browser binding, Python binding, and fuzz) adopt
+that exact version without waiting 72 hours. Its compatibility update also
+requires `jsonschema`, `jsonschema-graph`, `jsonschema-macros`,
+`jsonschema-macros-core`, `jsonschema-regex`, `jsonschema-value`, and `referencing`
+0.65.0, published on December 7, 2026. Earlier `jsonschema` releases through
+0.64.1 call the removed `serde_json::Number::from_string_unchecked` API.
+These exact 0.65.0 versions share the advisory-specific cooldown exception;
+no other versions or dependencies are exempt, and neither advisory is ignored.
+The required regex updates (`regex` 1.13.2, `regex-automata` 0.4.19,
+`regex-syntax` 0.8.12, and `fancy-regex` 0.20.2) were published more than
+72 hours before adoption.
+
 The local push gate invokes this command on changed lockfiles or scanner
 policy. The existing host daily-report run owns unconditional nightly
 invocation, even on unchanged heads; the orchestrator activates that integration
