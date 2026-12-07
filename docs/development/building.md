@@ -110,6 +110,14 @@ New refs or missing comparison history check all current registry versions.
 Metadata errors and versions younger than 72 hours fail closed; local/path/git
 dependencies have no registry release date and are outside that age check.
 
+Security cooldown exception: `serde_json` 1.0.157 fixes
+[RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and
+[RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+The four Cargo graphs (root, browser binding, Python binding, and fuzz) adopt
+that exact version without waiting 72 hours. This exception applies only to
+`serde_json` 1.0.157; it does not ignore either advisory or exempt other versions
+or dependencies.
+
 The local push gate invokes this command on changed lockfiles or scanner
 policy. The existing host daily-report run owns unconditional nightly
 invocation, even on unchanged heads; the orchestrator activates that integration
