@@ -114,9 +114,16 @@ Security cooldown exception: `serde_json` 1.0.157 fixes
 [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and
 [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
 The four Cargo graphs (root, browser binding, Python binding, and fuzz) adopt
-that exact version without waiting 72 hours. This exception applies only to
-`serde_json` 1.0.157; it does not ignore either advisory or exempt other versions
-or dependencies.
+that exact version without waiting 72 hours. Its compatibility update also
+requires `jsonschema`, `jsonschema-graph`, `jsonschema-macros`,
+`jsonschema-macros-core`, `jsonschema-regex`, `jsonschema-value`, and `referencing`
+0.65.0, published on December 7, 2026. Earlier `jsonschema` releases through
+0.64.1 call the removed `serde_json::Number::from_string_unchecked` API.
+These exact 0.65.0 versions share the advisory-specific cooldown exception;
+no other versions or dependencies are exempt, and neither advisory is ignored.
+The required regex updates (`regex` 1.13.2, `regex-automata` 0.4.19,
+`regex-syntax` 0.8.12, and `fancy-regex` 0.20.2) were published more than
+72 hours before adoption.
 
 The local push gate invokes this command on changed lockfiles or scanner
 policy. The existing host daily-report run owns unconditional nightly
