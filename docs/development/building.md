@@ -110,6 +110,16 @@ New refs or missing comparison history check all current registry versions.
 Metadata errors and versions younger than 72 hours fail closed; local/path/git
 dependencies have no registry release date and are outside that age check.
 
+The required [`security/cargo-age-exceptions.toml`](../../security/cargo-age-exceptions.toml)
+records approved security cooldown exceptions as `[[exception]]` entries with
+`package`, exact `version`, nonempty `advisories` (an array of advisory IDs), and
+nonblank `reason`. The age guard validates this file before checking packages;
+missing or malformed policy fails even for an empty graph. An empty policy is
+`exception = []`. Entries exempt only the named package/version from the age
+refusal, never other versions, publication-metadata failures, or advisory scans.
+This data file makes the security exceptions below enforceable without a
+blanket cooldown bypass.
+
 Security cooldown exception: `serde_json` 1.0.157 fixes
 [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and
 [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).

@@ -9,6 +9,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import tomllib
 import urllib.request
@@ -27,6 +28,7 @@ CRATES_IO_SOURCES = frozenset(
 REGISTRY_PREFIXES = ("registry+", "sparse+")
 REQUEST_TIMEOUT_SECONDS = 30
 USER_AGENT = "daml-cargo-age-check (https://github.com/dprb-work/daml)"
+EXCEPTION_KEYS = frozenset({"package", "version", "advisories", "reason"})
 
 
 def git(*args: str) -> bytes:
@@ -109,7 +111,43 @@ def inside_cooldown(stamp: str, now: datetime.datetime) -> bool:
     return published > now - COOLDOWN
 
 
+def is_security_exception(entry: object) -> bool:
+    if not isinstance(entry, dict) or set(entry) != EXCEPTION_KEYS:
+        return False
+    package = entry["package"]
+    version = entry["version"]
+    advisories = entry["advisories"]
+    reason = entry["reason"]
+    return (
+        isinstance(package, str)
+        and re.fullmatch(r"[A-Za-z0-9_-]+", package) is not None
+        and isinstance(version, str)
+        and re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", version)
+        is not None
+        and isinstance(advisories, list)
+        and bool(advisories)
+        and all(isinstance(advisory, str) and advisory.strip() for advisory in advisories)
+        and isinstance(reason, str)
+        and bool(reason.strip())
+    )
+
+
+def security_exceptions() -> set[tuple[str, str]]:
+    path = ROOT / "security/cargo-age-exceptions.toml"
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    if set(config) != {"exception"}:
+        raise ValueError(f"{path}: expected only an exception array")
+    entries = config["exception"]
+    if not isinstance(entries, list) or not all(is_security_exception(entry) for entry in entries):
+        raise ValueError(
+            f"{path}: each exception needs an exact package and version,"
+            " nonempty advisory IDs and a nonblank reason"
+        )
+    return {(entry["package"], entry["version"]) for entry in entries}
+
+
 def check(bases: list[str]) -> int:
+    exceptions = security_exceptions()
     packages = introduced_packages(bases)
     if not packages:
         print("Cargo age: no newly locked crates.io packages.")
@@ -122,7 +160,7 @@ def check(bases: list[str]) -> int:
         stamp = times[name].get(version)
         if not stamp:
             failures.append(f"{name} {version}: no publication time in the index")
-        elif inside_cooldown(stamp, now):
+        elif inside_cooldown(stamp, now) and (name, version) not in exceptions:
             failures.append(f"{name} {version}: published {stamp}, inside 72 hours")
     print(f"Cargo age: checked {len(packages)} crates.io packages.")
     for failure in failures:
