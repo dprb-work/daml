@@ -192,7 +192,8 @@ The matching `wasm-bindgen` 0.2.129 CLI is a build-time tool, not a browser
 runtime dependency. The browser runtime has no npm dependencies, Python
 requirement, automatic definition fetch, or authoring service dependency.
 The independent verifier pins Playwright 1.64.1 (Apache-2.0) and TypeScript
-6.0.3 (Apache-2.0) in `bindings/browser/verify/package-lock.json`; neither is
+7.0.2 with its platform-native `@typescript/*` packages (Apache-2.0) in
+`bindings/browser/verify/package-lock.json`. These verifier tools are not
 included in the browser package.
 
 SDK tarballs carry the canonical MIT license and this inventory.
