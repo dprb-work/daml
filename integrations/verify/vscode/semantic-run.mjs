@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
+import { vscodeSandboxArgs } from './sandbox.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
@@ -15,12 +16,12 @@ if (!lsp || !isAbsolute(lsp)) throw new Error('Set DAML_LSP_PATH to the absolute
 await access(lsp, constants.X_OK);
 await readFile(vsix); // Main builds the source VSIX; this runner never installs into the host profile.
 const executable = await downloadAndUnzipVSCode('1.105.1');
+const noSandbox = await vscodeSandboxArgs(executable);
 const scratch = await mkdtemp(join(tmpdir(), 'daml-semantic-editor-'));
 const fixture = join(scratch, 'fixture');
 const extensions = join(scratch, 'extensions');
 const userData = join(scratch, 'user-data');
 const installerData = join(scratch, 'installer-data');
-const noSandbox = process.env.DAML_VSCODE_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
 const verifyTrace = process.env.DAML_VERIFY_TRACE === '1';
 const testEnv = { ...process.env, DAML_LSP_PATH: lsp, DAML_SEMANTIC_FIXTURE: fixture };
 let runSucceeded = false;

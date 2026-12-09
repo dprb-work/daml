@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
+import { vscodeSandboxArgs } from './sandbox.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const vsix = process.env.DAML_VSIX_PATH;
 const lsp = process.env.DAML_LSP_PATH;
@@ -15,10 +16,10 @@ assert.ok(!selected || supported.includes(selected));
 const scratch = await mkdtemp(join(tmpdir(), 'daml-root-consumer-'));
 const executable = process.env.DAML_VSCODE_EXECUTABLE ?? await downloadAndUnzipVSCode('1.105.1');
 const extensions = join(scratch, 'extensions');
-const noSandbox = process.env.DAML_VSCODE_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
 const owned = [];
 async function records(file) { return (await readFile(file, 'utf8')).split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)); }
 try {
+  const noSandbox = await vscodeSandboxArgs(executable);
   await mkdir(extensions);
   const cli = resolveCliArgsFromVSCodeExecutablePath(executable, { reuseMachineInstall: true });
   const install = spawnSync(cli[0], [...cli.slice(1), '--user-data-dir', join(scratch, 'installer'), '--extensions-dir', extensions,

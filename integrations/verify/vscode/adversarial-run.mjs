@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
+import { vscodeSandboxArgs } from './sandbox.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vsix = process.env.DAML_VSIX_PATH;
@@ -19,9 +20,9 @@ const supported = [
 const scenarios = selected ? [selected] : supported;
 assert.ok(scenarios.every(scenario => supported.includes(scenario)));
 const executable = process.env.DAML_VSCODE_EXECUTABLE ?? await downloadAndUnzipVSCode('1.105.1');
+const noSandbox = await vscodeSandboxArgs(executable);
 const scratch = await mkdtemp(join(tmpdir(), 'daml-adversarial-lifecycle-'));
 const extensions = join(scratch, 'extensions');
-const noSandbox = process.env.DAML_VSCODE_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
 const statuses = [];
 async function events(file) {
   try { return (await readFile(file, 'utf8')).split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)); }

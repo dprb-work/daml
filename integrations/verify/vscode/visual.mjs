@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } from '@vscode/test-electron';
+import { vscodeSandboxArgs } from './sandbox.mjs';
 
 const vsix = process.env.DAML_VSIX_PATH;
 if (!vsix || !isAbsolute(vsix)) throw new Error('Set DAML_VSIX_PATH to the absolute path of the packaged VSIX.');
@@ -21,7 +22,7 @@ const testEnv = { ...process.env, DAML_LSP_PATH: lsp, PATH: `${dirname(lsp)}:${p
 let editor;
 try {
   const executable = await downloadAndUnzipVSCode('1.105.1');
-  const noSandbox = process.env.DAML_VSCODE_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
+  const noSandbox = await vscodeSandboxArgs(executable);
   const cliArgs = resolveCliArgsFromVSCodeExecutablePath(executable, { reuseMachineInstall: true });
   const installed = spawn(cliArgs[0], [
     ...cliArgs.slice(1), '--user-data-dir', userData, '--extensions-dir', extensions,

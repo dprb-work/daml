@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
+import { vscodeSandboxArgs } from './sandbox.mjs';
+import { untrustedVscodeExit } from './vscode-exit.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vsix = process.env.DAML_VSIX_PATH;
@@ -103,7 +105,7 @@ async function pidFileState(path) {
 
 let runSucceeded = false;
 try {
-  const noSandbox = process.env.DAML_VSCODE_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
+  const noSandbox = await vscodeSandboxArgs(executable);
   const cliArgs = resolveCliArgsFromVSCodeExecutablePath(executable, { reuseMachineInstall: true });
   const installed = spawnSync(cliArgs[0], [
     ...cliArgs.slice(1), '--user-data-dir', installerUserData,
@@ -167,14 +169,8 @@ try {
     const child = spawn(executable, [
       untrustedWorkspace, '--user-data-dir', untrustedUserData, '--extensions-dir', extensions,
       '--extensionDevelopmentPath', driver, '--extensionTestsPath', testPath, ...noSandbox,
-    ], { env: scenarioEnv, stdio: 'inherit' });
-    const exitCode = await new Promise((resolveExit, reject) => {
-      child.once('error', reject);
-      child.once('close', (code, signal) => {
-        if (code === 0) resolveExit(0);
-        else reject(new Error(`Untrusted VS Code extension host exited with ${code ?? signal}`));
-      });
-    });
+    ], { env: scenarioEnv, stdio: ['inherit', 'inherit', 'pipe'] });
+    const exitCode = await untrustedVscodeExit(child);
     if (exitCode !== 0) throw new Error(`Untrusted VS Code extension host exited with ${exitCode}`);
     await assertNoInvocation(untrustedLog, 'untrusted user configuration');
   }

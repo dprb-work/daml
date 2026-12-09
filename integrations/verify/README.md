@@ -24,10 +24,24 @@ For the focused sub-suite commands below, prepare a retained VSIX with the
 `DAML_VSIX_PATH` values matching that source build. Those diagnostic commands
 do not replace the routed pre-push gate.
 
-On an isolated headless host without a usable Chromium sandbox helper, prefix the
-test command with `DAML_VSCODE_NO_SANDBOX=1`. This existing runner option disables
-Electron's process sandbox for the disposable test profile, not VS Code workspace
-trust. Do not use it for a normal editor session.
+`vscode/sandbox.mjs` chooses the Chromium sandbox argument for each direct VS
+Code launch and installer command. It adds `--no-sandbox` when
+`DAML_VSCODE_NO_SANDBOX=1` is set on any platform. On Linux, it also adds
+`--no-sandbox` when `/proc/sys/kernel/apparmor_restrict_unprivileged_userns`
+is `1` and the `chrome-sandbox` helper beside the downloaded executable is
+missing or is not a root-owned setuid file. Otherwise the sandbox stays enabled.
+Unreadable host facts fail the run instead of disabling the sandbox.
+`--no-sandbox` disables Electron's process sandbox for the disposable test
+profile, not VS Code workspace trust. Do not set the variable for a normal editor
+session.
+
+`@vscode/test-electron` `runTests()` always passes `--no-sandbox` and
+`--disable-gpu-sandbox` itself, so launches through `runTests()` never run
+sandboxed, whatever this selection returns. If the directly spawned untrusted
+host fails, the error lists any Chromium `:FATAL:` lines from its stderr after
+the exit code or signal. A `SIGTRAP` exit with GPU initialization errors under
+host load has also been reported; no evidence shows that GPU initialization or
+load causes it.
 
 The runner uses pinned VS Code 1.105.1 and isolated extension/user-data
 directories. The aggregate checks RPC promise settlement, real library

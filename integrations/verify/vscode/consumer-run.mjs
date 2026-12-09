@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
+import { vscodeSandboxArgs } from './sandbox.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const dependencyRequire = createRequire(join(here, '../../vscode/package.json'));
 const { build } = dependencyRequire('esbuild');
@@ -25,6 +26,6 @@ try {
     extensionTestsPath: join(here, 'consumer.test.cjs'),
     extensionTestsEnv: { ...process.env, DAML_SESSION_CLIENT_MODULE: compiled, DAML_CONSUMER_SCRATCH: scratch },
     launchArgs: ['--user-data-dir', join(scratch, 'user'), '--extensions-dir', join(scratch, 'extensions'),
-      '--disable-workspace-trust', ...(process.env.DAML_VSCODE_NO_SANDBOX === '1' ? ['--no-sandbox'] : [])],
+      '--disable-workspace-trust', ...await vscodeSandboxArgs(executable)],
   });
 } finally { await rm(scratch, { recursive: true, force: true }); }
