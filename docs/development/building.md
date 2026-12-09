@@ -47,9 +47,11 @@ Run the full source suite explicitly:
 ```
 
 This runs planner/admission regressions and the same core, dependency-policy,
-fuzz/sanitizer, and installed-editor/LSP groups as nightly. On an isolated
-headless machine without a usable Chromium sandbox, set
-`DAML_VSCODE_NO_SANDBOX=1`; do not use that option for a normal editor session.
+fuzz/sanitizer, and installed-editor/LSP groups as nightly. The editor runner
+disables the Chromium sandbox on Linux hosts that restrict unprivileged user
+namespaces without a root-owned setuid `chrome-sandbox` helper. Set
+`DAML_VSCODE_NO_SANDBOX=1` to disable it explicitly; do not use that option for
+a normal editor session. See [integration verification](../../integrations/verify/README.md#editor-source-gate-linuxxvfb).
 Use `CARGO_BUILD_JOBS=2` to match hosted fuzz compilation limits.
 
 `./scripts/check` remains the core group: library/fuzz/Syntect formatting,

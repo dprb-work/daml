@@ -72,8 +72,12 @@ pinning a second filename in its installed-host checks. See
 [release preparation](../../docs/development/releases.md) for approved delivery.
 
 Dependencies are pinned in `package.json` and `package-lock.json`. Use
-`npm run typecheck` for strict TypeScript checking against the declared VS Code
-1.85 API baseline. Packaging does not publish to a marketplace.
+`npm run typecheck` with TypeScript 7.0.2 for strict checking against the declared
+VS Code 1.85 API baseline. The `Node16` module and resolution settings replace
+the legacy `node` resolver removed in
+[TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/).
+The extension remains CommonJS; esbuild still produces the shipped CJS bundle.
+Packaging does not publish to a marketplace.
 
 The build stages the pinned language client's upstream `terminateProcess.sh` beside the bundled JavaScript, with executable permission. Keep that runtime asset when changing bundlers: the standard client uses it to terminate lingering server process trees on Linux/macOS after shutdown.
 
