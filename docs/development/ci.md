@@ -95,9 +95,9 @@ available for the following artifact-upload step.
 
 ## Tiers
 
-- **Draft:** classification runs, but no automatic heavy workflow runs. Both
-  `converted_to_draft` and `ready_for_review` refresh the aggregate; a draft
-  result fails rather than treating skipped verification as a pass.
+- **Draft:** job-level admission skips planning and all downstream jobs before
+  runner allocation. `converted_to_draft` starts no check jobs;
+  `ready_for_review` runs the existing checks and current-candidate aggregate.
 - **Docs:** only the lightweight `git diff --check` documentation check runs
   within the planner job.
 - **Cheap:** every non-documentation ready PR runs `core` hosted; risky,

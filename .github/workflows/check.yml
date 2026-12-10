@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   plan:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     outputs:
       tier: ${{ steps.plan.outputs.tier }}
@@ -193,7 +194,7 @@ jobs:
   required:
     name: ${{ (github.event_name == 'schedule' || inputs.mode == 'nightly') && 'Nightly source' || 'Required' }}
     needs: [plan, heavy]
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
