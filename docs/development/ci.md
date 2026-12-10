@@ -23,8 +23,9 @@ lookup steps. Planner and aggregate code run without it. Pull-request paths come
 from a complete `git diff --no-renames --name-only -z` result; invalid or
 unsupported path bytes fail closed instead of truncating the change set.
 
-On existing pull-request events, the `plan` job provisions SHA-256-verified
-gitleaks 8.30.1 and scans the event title and body before planning source checks.
+On existing non-draft pull-request events, including `ready_for_review`, the
+`plan` job provisions SHA-256-verified gitleaks 8.30.1 and scans the event title
+and body before planning source checks.
 The existing heavy `versions` job provisions the same scanner for admission
 tests on its separate runner. Findings or scanner errors fail the affected job,
 so `Required` cannot pass. This adds no job or event trigger; later title/body
@@ -95,9 +96,9 @@ available for the following artifact-upload step.
 
 ## Tiers
 
-- **Draft:** classification runs, but no automatic heavy workflow runs. Both
-  `converted_to_draft` and `ready_for_review` refresh the aggregate; a draft
-  result fails rather than treating skipped verification as a pass.
+- **Draft:** job-level admission skips planning and all downstream jobs before
+  runner allocation. `converted_to_draft` starts no check jobs;
+  `ready_for_review` runs the existing checks and current-candidate aggregate.
 - **Docs:** only the lightweight `git diff --check` documentation check runs
   within the planner job.
 - **Cheap:** every non-documentation ready PR runs `core` hosted; risky,

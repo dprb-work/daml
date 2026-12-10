@@ -2,7 +2,8 @@
 
 The pre-push hook refuses outgoing tailnet host names, tailnet addresses, and
 user home paths before running the existing source gate. The `plan` job in
-`Check` scans pull-request titles and bodies on its existing pull-request events.
+`Check` scans pull-request titles and bodies on its existing non-draft
+pull-request events, including `ready_for_review`.
 This hosted check detects text after publication; it does not prevent exposure.
 Later title/body edits, issues, and comments do not trigger this check.
 
