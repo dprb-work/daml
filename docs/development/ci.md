@@ -102,8 +102,8 @@ available for the following artifact-upload step.
 - **Docs:** the planner job runs `git diff --check` and the shipping version
   checks without starting a separate job.
 - **Cheap:** every non-documentation ready PR runs `core` hosted; risky,
-  unknown and broad path sets also run the `docs` check. Both the `docs` and
-  admission paths check npm overrides and maturin pins without installing packages.
+  unknown and broad path sets also run the `docs` whitespace check. Admission
+  checks npm overrides and maturin pins without installing packages.
   Integration and semantic-editor fixture changes add `editors` only in the
   local push gate.
 - **Full source (local):** shared manifests/locks, toolchains, dependency policy,
