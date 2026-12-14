@@ -181,9 +181,12 @@ The browser's `wasm-bindgen` crate stays held until its generator version and
 checksum in `.github/workflows/browser-heavy.yml` and the version check in
 `bindings/browser/scripts/build.mjs` move together. The `@types/vscode` ceiling
 stays at 1.85.0 until the documented API baseline and `engines.vscode` move
-together. Other dependencies remain eligible, including exact-version pins.
-Runtime/toolchain settings, npm overrides, and scanner image pins still need
-coordinated maintenance; adding Dependabot does not update those settings.
+together. Update `@vscode/vsce` by hand with its exact npm override selectors
+and lockfile. Update both maturin requirements with the Python lockfile, wheel
+producer and workflow install. Dependabot skips version updates for these two
+packages. Run `python3 scripts/release_common.py check-version` to check the
+companion pins. Other dependencies remain eligible, including exact-version pins.
+Runtime/toolchain settings and scanner image pins still need coordinated maintenance.
 
 Version PRs target the default branch, `main`, through native `dependabot/...`
 branches. No release-branch override or CI exemption is configured. Before

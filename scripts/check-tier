@@ -6,11 +6,15 @@ mkdir -p .scratch/tmp
 export TMPDIR="$root/.scratch/tmp"
 case "${1:?name a check group or full}" in
   full) exec python3 scripts/check-changes full ;;
-  docs) git diff --check --no-renames "${2:-HEAD^..HEAD}" ;;
+  docs)
+    git diff --check --no-renames "${2:-HEAD^..HEAD}"
+    python3 scripts/release_common.py check-version
+    ;;
   core) exec ./scripts/check ;;
   admission)
     python3 scripts/release_common.py check-version
     python3 -B scripts/check_base_deps.py
+    python3 -B -m unittest discover -s tests -p test_dependency_pins.py
     python3 -B -m unittest discover -s tests -p test_release_delivery.py
     python3 -B -m unittest discover -s tests -p test_release_security.py
     python3 -B tests/ci_local_test.py

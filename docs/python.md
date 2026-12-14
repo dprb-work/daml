@@ -83,7 +83,7 @@ Its Cargo manifest owns the package version; maturin supplies that version to
 Python metadata. `uv.lock` owns Python development dependencies. This keeps
 Python's ABI and build dependencies out of the portable crate, CLI archives, and
 fuzz graph. PyO3 0.30.1
-and maturin 1.15.0 own the language boundary and wheel packaging; no second parser
+and maturin 1.16.0 own the language boundary and wheel packaging; no second parser
 or validator is implemented in Python.
 
 ## Derive schemas from Python types
@@ -578,7 +578,7 @@ redistributable candidates:
 python scripts/package-python.py --out dist/python
 ```
 
-The build needs the pinned Rust toolchain, maturin 1.15.0 and cargo-about 0.9.2.
+The build needs the pinned Rust toolchain, maturin 1.16.0 and cargo-about 0.9.2.
 The producer includes the canonical MIT license, source inventory, generated
 dependency notices and build provenance. It writes the wheel and a matching
 checksum without uploading either. See

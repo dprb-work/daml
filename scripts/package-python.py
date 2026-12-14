@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "bindings" / "python"
 MANIFEST = PROJECT / "Cargo.toml"
 PAYLOAD = PROJECT / "python" / "daml" / "_distribution"
-MATURIN_VERSION = "maturin 1.15.0"
+MATURIN_VERSION = "maturin 1.16.0"
 HOSTS = {
     "x86_64-unknown-linux-gnu": ("Linux", {"x86_64", "amd64"}),
     "aarch64-apple-darwin": ("Darwin", {"arm64", "aarch64"}),

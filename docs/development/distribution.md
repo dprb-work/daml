@@ -113,7 +113,7 @@ cargo install cargo-about --version 0.9.2 --locked --features cli
 From the repository root, invoke the producer with its pinned backend:
 
 ```sh
-uv run --no-project --python 3.12 --with maturin==1.15.0 \
+uv run --no-project --python 3.12 --with maturin==1.16.0 \
   python scripts/package-python.py --out dist/python
 ```
 
