@@ -168,7 +168,7 @@ release-only.
 
 | Check | DAML-owned boundary |
 |---|---|
-| `docs` | Whitespace and shipping version checks, including npm overrides and maturin pins. |
+| `docs` | Whitespace check. On docs-only PRs, also check shipping versions, npm overrides and maturin pins. |
 | `core` | `./scripts/check`: Rust formatting, library checks, all-feature Clippy and tests, rustdoc, and isolated Python binding checks. |
 | `dependencies` | Cargo advisory, license, ban, and source checks for the native, Python-binding, and all-feature graphs. |
 | `fuzz` | Fuzz harness lint, fuzz dependency policy, and bounded AddressSanitizer smoke. Full-source local pushes, nightlies and manual runs retain this boundary. |

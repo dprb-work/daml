@@ -55,7 +55,7 @@ updates:
         versions: [">1.85.0"]
       # Review and re-key the exact parent overrides with each packager update.
       - dependency-name: "@vscode/vsce"
-        versions: ["*"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: uv
     directory: /bindings/python
     schedule:
@@ -77,7 +77,7 @@ updates:
     ignore:
       # Move the wheel producer and workflow install with both Python pins.
       - dependency-name: maturin
-        versions: ["*"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

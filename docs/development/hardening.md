@@ -110,7 +110,7 @@ cargo deny --manifest-path bindings/python/Cargo.toml --config deny.toml --locke
 
 The CI planner selects the aggregate gate, dependency policies, and bounded fuzz
 smoke for the affected source, manifest, lock, and fuzz inputs. Docs-only changes
-run only the whitespace check, and drafts skip the automatic heavy path. See the
+run whitespace and version checks, and drafts skip the automatic heavy path. See the
 [CI path map](ci.md) for exact boundaries. LSP dependencies are absent from the
 default native graph; PyO3 is confined to the binding graph. The `libfuzzer-sys`
 NCSA exception is crate-scoped. All packages remain unpublished until DAML's

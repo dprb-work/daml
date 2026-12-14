@@ -8,7 +8,10 @@ case "${1:?name a check group or full}" in
   full) exec python3 scripts/check-changes full ;;
   docs)
     git diff --check --no-renames "${2:-HEAD^..HEAD}"
-    python3 scripts/release_common.py check-version
+    # Mixed routes check versions in admission.
+    if [[ ${3:-docs} == docs ]]; then
+      python3 scripts/release_common.py check-version
+    fi
     ;;
   core) exec ./scripts/check ;;
   admission)

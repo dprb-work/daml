@@ -45,7 +45,7 @@ Before pushing, run the routed local gate from a clean worktree:
 ```
 
 The command fetches `origin/main`, checks the complete merge-base path set, and
-uses the `local` route of `scripts/ci-plan.py`. Docs run whitespace checks;
+uses the `local` route of `scripts/ci-plan.py`. Docs run whitespace and version checks;
 ordinary source runs core; affected editor inputs add editor verification;
 risky/shared/unknown/broad inputs and unclassifiable path sets run every source
 group. Hosted ready PRs run only the cheap tier. No bypass option is provided.

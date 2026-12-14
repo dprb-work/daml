@@ -52,7 +52,7 @@ print(f"Local tier: {selected['tier']}; source {head}; checks: {selected['checks
 if any(check != "docs" for check in selected["checks"]):
     subprocess.run(["./scripts/check-tier", "admission"], check=True)
 for check in selected["checks"]:
-    subprocess.run(["./scripts/check-tier", check, diff_range], check=True)
+    subprocess.run(["./scripts/check-tier", check, diff_range, selected["tier"]], check=True)
 if not full and (git("rev-parse", "HEAD").decode().strip() != head or git("status", "--porcelain")):
     raise SystemExit("local gate inputs changed during verification")
 print(f"Local gate duration: {time.monotonic() - start:.2f} seconds", flush=True)

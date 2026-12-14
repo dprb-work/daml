@@ -537,32 +537,38 @@ def _check_vscode_overrides(directory: Path) -> None:
     manifest = load_json((directory / "package.json").read_bytes())
     packages = load_json((directory / "package-lock.json").read_bytes())["packages"]
 
-    def check(overrides: dict, parent: str) -> None:
-        for selector, children in overrides.items():
-            name, _, version = selector.rpartition("@")
-            if isinstance(children, dict):
-                require(name and version, f"expected exact override parent: {selector}")
-            else:
-                name, version = selector, children
-            # npm prefers the closest nested installation over a hoisted copy.
-            prefix = parent
-            while prefix and f"{prefix}node_modules/{name}" not in packages:
-                prefix = prefix.rpartition("node_modules/")[0]
-            path = f"{prefix}node_modules/{name}"
-            require(path in packages, f"missing locked override dependency: {selector}")
-            installed = packages[path]["version"]
-            require(installed == version, f"{path}: expected {version}, locked {installed}")
-            if parent:
-                owner = packages[parent.removesuffix("/")]
-                require(name in owner["dependencies"], f"unused override: {selector}")
-            else:
-                declared = manifest["devDependencies"][name]
-                locked = packages[""]["devDependencies"][name]
-                require(declared == locked == version, f"stale override: {selector}")
-            if isinstance(children, dict):
-                check(children, f"{path}/")
+    declared = manifest["devDependencies"]
+    for selector, children in manifest["overrides"].items():
+        name, _, version = selector.rpartition("@")
+        require(name and version, f"expected exact override parent: {selector}")
+        locked = packages[""]["devDependencies"][name]
+        require(declared[name] == locked == version, f"stale override: {selector}")
+        _check_override(packages, "", name, version, children)
 
-    check(manifest["overrides"], "")
+
+def _check_override(
+    packages: dict, parent: str, name: str, version: str, children: dict | None
+) -> None:
+    # npm prefers the closest nested installation over a hoisted copy.
+    prefix = parent
+    while prefix and f"{prefix}node_modules/{name}" not in packages:
+        prefix = prefix.rpartition("node_modules/")[0]
+    path = f"{prefix}node_modules/{name}"
+    require(path in packages, f"missing locked override dependency: {name}")
+    package = packages[path]
+    installed = package["version"]
+    require(installed == version, f"{path}: expected {version}, locked {installed}")
+    if children is None:
+        return
+    for selector, value in children.items():
+        if isinstance(value, dict):
+            child, _, pin = selector.rpartition("@")
+            require(child and pin, f"expected exact override parent: {selector}")
+            nested = value
+        else:
+            child, pin, nested = selector, value, None
+        require(child in package["dependencies"], f"unused override: {selector}")
+        _check_override(packages, f"{path}/", child, pin, nested)
 
 
 def _check_maturin(root: Path) -> None:
