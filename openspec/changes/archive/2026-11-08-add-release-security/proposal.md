@@ -31,9 +31,9 @@ Ordinary optimized CI must not start scanners on every merge or PR.
 
 ## Impact
 
-The pilot was authored in `/home/jason/wt/daml/feat/release-security`, based on
+The pilot was authored in `~/wt/daml/feat/release-security`, based on
 32ee55dcfe4447d937e6327d4c1bec6288b0c2bb. Release-side integration now belongs to
-`/home/jason/wt/daml/build/release-pipeline` on `feat/release-security-integration`,
+`~/wt/daml/build/release-pipeline` on `feat/release-security-integration`,
 based on main a9a2e0993483f13c2134cd3a4482a6a82bd5ada0 after PR #36 merged.
 The existing publisher remains responsible for environment approval, immutable
 preparation origin, GitHub/PyPI effects and recovery. Imported verification inputs
@@ -46,6 +46,6 @@ separately owned; no other consumers are migrated here.
 The user approved integration and selected “DAML pilot, then template,” naming
 chat 01a1bbb9-c9da-751c-97c1-eb816e295bc5 for coordination. The release owner
 accepted release-side reconciliation and qualification in the shared
-`/home/jason/wt/daml/feat/release-security/openspec/changes/add-release-security/sync.md`.
+`~/wt/daml/feat/release-security/openspec/changes/add-release-security/sync.md`.
 Integration does not establish final acceptance or authorize bypassing GitHub's
 human environment approval or PyPI Trusted Publisher setup.

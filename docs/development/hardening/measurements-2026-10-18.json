@@ -1579,7 +1579,7 @@
   ],
   "suite": {
     "argv": [
-      "/home/jason/workspace/daml/target/release/examples/measure",
+      "~/workspace/daml/target/release/examples/measure",
       "suite",
       "1000",
       "5"

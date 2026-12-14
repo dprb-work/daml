@@ -1,6 +1,6 @@
 {
   "baseline": "79241ba",
-  "runtime": "/home/jason/workspace/daml/target/debug/examples/inspect",
+  "runtime": "~/workspace/daml/target/debug/examples/inspect",
   "probe_count": 45,
   "cases": [
     {"id":"s01","input":"\"\"\"\n\n  x\n\n\"\"\"","status":"accepted","stdout":"@0..13 string \"\\nx\\n\"\n","stderr":"","exit_code":0},
