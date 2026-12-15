@@ -64,9 +64,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.12.10
+          prune-cache: true
       - name: Install pinned Python wheel backend
         run: 'python -m pip install --only-binary=:all: maturin==1.15.0'
       - name: Check wheel verifier admission failures
