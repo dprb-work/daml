@@ -307,8 +307,14 @@ fn bare_regex_is_valid_tagged_data_but_not_a_pattern_literal() {
 
     let input = parse("\"\"").unwrap();
     let quoted = "!String { pattern: !Regex \"\"}\r\n";
-    bundle(quoted).compile(&input, Some("self.Pattern")).unwrap();
-    assert!(bundle(source).compile(&input, Some("self.Pattern")).is_err());
+    bundle(quoted)
+        .compile(&input, Some("self.Pattern"))
+        .unwrap();
+    assert!(
+        bundle(source)
+            .compile(&input, Some("self.Pattern"))
+            .is_err()
+    );
 }
 
 #[test]
