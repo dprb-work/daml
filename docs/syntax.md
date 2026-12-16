@@ -199,6 +199,11 @@ Native definitions add one typed scalar that ordinary data documents do not:
 pattern: !Regex "\d{4}-\d{2}-\d{2}"
 ```
 
+The quoted payload distinguishes a Regex literal from an ordinary tag.
+For example, `!String { pattern: !Regex }` parses, but the definition does
+not compile: the bare tag denotes an empty mapping, not an empty pattern.
+Use `!Regex ""` for an empty pattern.
+
 Regex accepts ordinary double quotes and both triple forms. Pattern backslashes
 remain raw in every form: `\d` reaches the Rust Regex engine unchanged, and `\\`
 is not collapsed by DAML. Ordinary single quotes remain unsupported.
