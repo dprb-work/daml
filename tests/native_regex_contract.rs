@@ -1,8 +1,8 @@
 //! Public native-bundle matching, source fidelity, and bounded raw payloads.
 
 use daml::{
-    Bundle, ErrorKind, FormatOptions, Limits, Span, format_definition, parse, parse_definition,
-    parse_definition_with_limits,
+    Bundle, ErrorKind, FormatOptions, Limits, Span, Value, format_definition, parse,
+    parse_definition, parse_definition_with_limits,
 };
 
 fn bundle(source: &str) -> Bundle {
@@ -294,6 +294,21 @@ fn formatting_preserves_raw_spelling_comments_and_matching_at_nested_widths() {
             }
         }
     }
+}
+
+#[test]
+fn bare_regex_is_valid_tagged_data_but_not_a_pattern_literal() {
+    let source = "!String { pattern: !Regex}\r\n";
+    let document = parse(source).unwrap();
+    let pattern = document.get(document.root(), "pattern").unwrap();
+    assert_eq!(document.tag(pattern), Some("Regex"));
+    assert!(matches!(&pattern.value, Value::Mapping(entries) if entries.is_empty()));
+    assert_eq!(parse_definition(source).unwrap().source(), source);
+
+    let input = parse("\"\"").unwrap();
+    let quoted = "!String { pattern: !Regex \"\"}\r\n";
+    bundle(quoted).compile(&input, Some("self.Pattern")).unwrap();
+    assert!(bundle(source).compile(&input, Some("self.Pattern")).is_err());
 }
 
 #[test]
