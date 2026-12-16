@@ -94,10 +94,10 @@
     "typecheck": "npm run prepare:client && tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "vscode-languageclient": "9.0.1"
+    "vscode-languageclient": "12.0.0"
   },
   "devDependencies": {
-    "@types/node": "20.19.43",
+    "@types/node": "26.6.12",
     "@types/vscode": "1.85.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
