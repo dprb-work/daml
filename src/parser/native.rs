@@ -208,17 +208,16 @@ impl<const EDITOR: bool, const TOKENS: bool> Parser<'_, EDITOR, TOKENS> {
                 start: name_start,
                 end: self.pos,
             };
-            if self.source.get(name.start..name.end) == Some("Regex") {
-                self.observe_name(name, true)?;
-                self.horizontal();
-                return self.regex(start);
-            }
-            self.observe_name(name, false)?;
             let save = self.pos;
             self.horizontal();
-            if crate::TemporalKind::from_constructor(&self.source[name.start..name.end]).is_some()
-                && matches!(self.peek(), Some('"' | '\''))
-            {
+            let quoted = matches!(self.peek(), Some('"' | '\''));
+            let tag = &self.source[name.start..name.end];
+            let regex = quoted && tag == "Regex";
+            self.observe_name(name, regex)?;
+            if regex {
+                return self.regex(start);
+            }
+            if quoted && crate::TemporalKind::from_constructor(tag).is_some() {
                 self.rewind(start);
                 let node = self.value(depth)?;
                 return Ok(Expression {
@@ -243,7 +242,7 @@ impl<const EDITOR: bool, const TOKENS: bool> Parser<'_, EDITOR, TOKENS> {
                     ));
                 }
             }
-            if self.source.get(name.start..name.end) == Some("Tuple") {
+            if tag == "Tuple" {
                 if self.peek() == Some('[') {
                     let body = Box::new(self.tuple(depth + 1, true)?);
                     return Ok(Expression {
@@ -276,8 +275,7 @@ impl<const EDITOR: bool, const TOKENS: bool> Parser<'_, EDITOR, TOKENS> {
                 }
             }
             if self.peek() == Some('{') {
-                let metadata =
-                    matches!(self.source.get(name.start..name.end), Some("List" | "Map"));
+                let metadata = matches!(tag, "List" | "Map");
                 let body = Box::new(self.record(depth + 1, metadata)?);
                 return Ok(Expression {
                     span: Span {
