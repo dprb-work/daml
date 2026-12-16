@@ -56,7 +56,7 @@ language client's minimatch 5 graph.
 
 The release owner accepted reconciliation in the shared sync document.
 PR #36 has merged. Integration is in
-`/home/jason/wt/daml/build/release-pipeline`, branch
+`~/wt/daml/build/release-pipeline`, branch
 `feat/release-security-integration`, based on main
 a9a2e0993483f13c2134cd3a4482a6a82bd5ada0. The pilot branch and the separate
 PR #38 lean-build documentation branch remain unchanged.

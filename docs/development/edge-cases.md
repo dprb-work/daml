@@ -99,7 +99,7 @@ show a bare tagged empty mapping followed by a separate collection entry; a root
 tag followed by a second value instead fails the one-root document rule.
 
 Runtime observations came from
-`/home/jason/workspace/daml/target/debug/examples/inspect`, freshly built for
+`~/workspace/daml/target/debug/examples/inspect`, freshly built for
 baseline `79241ba`. The probe created one temporary file per case, wrote each
 Python string as UTF-8 bytes, invoked the inspector once per file, captured
 stdout/stderr/exit status, and removed the temporary directory. No build, test,
