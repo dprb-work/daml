@@ -106,7 +106,7 @@ The exception grants additional permissions for embedded compiled portions and
 GPLv2 combinations. Its allowance in `deny.toml` is limited to that crate, not
 the global license list.
 
-[maturin 1.15.0](https://www.maturin.rs/) (MIT OR Apache-2.0) owns wheel/source
+[maturin 1.16.0](https://www.maturin.rs/) (MIT OR Apache-2.0) owns wheel/source
 packaging and Rust path-dependency inclusion. It is pinned as the build backend
 and a development tool, not a runtime dependency. `bindings/python/uv.lock`
 owns the remaining Python tools, including Ruff and Pytest. The Python
@@ -216,7 +216,7 @@ Linux CLI archive, pinned by SHA-256
 `82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e`.
 This is build tooling, not an additional SDK runtime dependency.
 
-The VSIX producer pins `@vscode/vsce` 4.0.0. Its parent-scoped npm override selects
+The VSIX producer pins `@vscode/vsce` 4.1.1. Its parent-scoped npm override selects
 `minimatch` 11.0.10 instead of that packager's declared `^10.2.6`, to remediate
 CVE-2026-118764, [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
 (fixed in 11.0.7), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)

@@ -163,7 +163,7 @@ jobs:
                   command = ["./scripts/check-tier", "docs", f"{base}...{head}"]
               else:
                   command = ["./scripts/check-tier", "docs", f"{base}..{head}"]
-              subprocess.run(command, check=True)
+              subprocess.run([*command, result["tier"]], check=True)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"tier={result['tier']}\n")
               output.write("checks=" + json.dumps(result["checks"], separators=(",", ":")) + "\n")

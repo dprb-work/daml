@@ -99,10 +99,11 @@ available for the following artifact-upload step.
 - **Draft:** job-level admission skips planning and all downstream jobs before
   runner allocation. `converted_to_draft` starts no check jobs;
   `ready_for_review` runs the existing checks and current-candidate aggregate.
-- **Docs:** only the lightweight `git diff --check` documentation check runs
-  within the planner job.
+- **Docs:** the planner job runs `git diff --check` and the shipping version
+  checks without starting a separate job.
 - **Cheap:** every non-documentation ready PR runs `core` hosted; risky,
-  unknown and broad path sets also run the `docs` whitespace check.
+  unknown and broad path sets also run the `docs` whitespace check. Admission
+  checks npm overrides and maturin pins without installing packages.
   Integration and semantic-editor fixture changes add `editors` only in the
   local push gate.
 - **Full source (local):** shared manifests/locks, toolchains, dependency policy,
@@ -167,7 +168,7 @@ release-only.
 
 | Check | DAML-owned boundary |
 |---|---|
-| `docs` | Whitespace check for the positive documentation map. |
+| `docs` | Whitespace check. On docs-only PRs, also check shipping versions, npm overrides and maturin pins. |
 | `core` | `./scripts/check`: Rust formatting, library checks, all-feature Clippy and tests, rustdoc, and isolated Python binding checks. |
 | `dependencies` | Cargo advisory, license, ban, and source checks for the native, Python-binding, and all-feature graphs. |
 | `fuzz` | Fuzz harness lint, fuzz dependency policy, and bounded AddressSanitizer smoke. Full-source local pushes, nightlies and manual runs retain this boundary. |

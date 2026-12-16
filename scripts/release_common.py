@@ -533,10 +533,70 @@ def validate_bundle(
     return manifest
 
 
+def _check_vscode_overrides(directory: Path) -> None:
+    manifest = load_json((directory / "package.json").read_bytes())
+    packages = load_json((directory / "package-lock.json").read_bytes())["packages"]
+
+    declared = manifest["devDependencies"]
+    for selector, children in manifest["overrides"].items():
+        name, _, version = selector.rpartition("@")
+        require(name and version, f"expected exact override parent: {selector}")
+        locked = packages[""]["devDependencies"][name]
+        require(declared[name] == locked == version, f"stale override: {selector}")
+        _check_override(packages, "", name, version, children)
+
+
+def _check_override(
+    packages: dict, parent: str, name: str, version: str, children: dict | None
+) -> None:
+    # npm prefers the closest nested installation over a hoisted copy.
+    prefix = parent
+    while prefix and f"{prefix}node_modules/{name}" not in packages:
+        prefix = prefix.rpartition("node_modules/")[0]
+    path = f"{prefix}node_modules/{name}"
+    require(path in packages, f"missing locked override dependency: {name}")
+    package = packages[path]
+    installed = package["version"]
+    require(installed == version, f"{path}: expected {version}, locked {installed}")
+    if children is None:
+        return
+    for selector, value in children.items():
+        if isinstance(value, dict):
+            child, _, pin = selector.rpartition("@")
+            require(child and pin, f"expected exact override parent: {selector}")
+            nested = value
+        else:
+            child, pin, nested = selector, value, None
+        require(child in package["dependencies"], f"unused override: {selector}")
+        _check_override(packages, f"{path}/", child, pin, nested)
+
+
+def _check_maturin(root: Path) -> None:
+    project = tomllib.loads((root / "bindings/python/pyproject.toml").read_text(encoding="utf-8"))
+    producer = (root / "scripts/package-python.py").read_text(encoding="utf-8")
+    workflow = (root / ".github/workflows/binaries-heavy.yml").read_text(encoding="utf-8")
+    versions = re.findall(r'^MATURIN_VERSION = "maturin ([^"]+)"$', producer, re.MULTILINE)
+    require(len(versions) == 1, "expected one MATURIN_VERSION in scripts/package-python.py")
+    pin = f"maturin=={canonical_version(versions[0])}"
+    for requirements in (project["build-system"]["requires"], project["dependency-groups"]["dev"]):
+        require(
+            [item for item in requirements if item.startswith("maturin")] == [pin],
+            f"expected {pin} in pyproject.toml build and development requirements",
+        )
+    installs = re.findall(
+        r"""^[ \t]*run: ['"]?python -m pip install [^#\n]*?\b(maturin==[\d.]+)['"]?$""",
+        workflow,
+        re.MULTILINE,
+    )
+    require(installs == [pin], f"expected {pin} in binaries-heavy.yml, found {installs}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["check-version"])
     parser.parse_args()
+    _check_vscode_overrides(ROOT / "integrations/vscode")
+    _check_maturin(ROOT)
     print(check_versions())
 
 
