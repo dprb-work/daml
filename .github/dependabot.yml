@@ -50,9 +50,9 @@ updates:
         patterns: ["*"]
         update-types: [major]
     ignore:
-      # Raise only with the documented VS Code 1.85 API/engine baseline.
+      # Raise only with the documented VS Code 1.91 API/engine baseline.
       - dependency-name: "@types/vscode"
-        versions: [">1.85.0"]
+        versions: [">1.91.0"]
       # Review and re-key the exact parent overrides with each packager update.
       - dependency-name: "@vscode/vsce"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]

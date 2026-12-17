@@ -7,5 +7,6 @@ package-lock.json
 .vscodeignore
 tsconfig.json
 dist/meta.json
+dist/terminateProcess.sh
 *.vsix
 *.vsix.sha256

@@ -142,7 +142,7 @@ integration.
 ## Editor integration dependencies
 
 `integrations/vscode/package-lock.json` pins the separate editor-client graph.
-The VSIX bundles `vscode-languageclient` 9.0.1 and `vscode-jsonrpc` 8.2.0
+The VSIX bundles `vscode-languageclient` 12.0.0 and `vscode-jsonrpc` 10.0.2
 (both MIT), with their used runtime dependencies. Deliberate local lifecycle
 corrections are owned by
 [`integrations/vscode/patches/client-lifecycle.json`](integrations/vscode/patches/client-lifecycle.json).
@@ -154,11 +154,8 @@ by the esbuild bundle metadata and stages the canonical DAML license.
 The version-derived VSIX producer also carries this inventory and `BUILD.json`
 source provenance. Its checksum accompanies the original VSIX; release collection
 does not unpack and rebuild it.
-The build also copies that exact language-client package's
-`lib/node/terminateProcess.sh` beside the bundle with executable permission,
-retaining its Microsoft copyright/MIT notice and the standard client's Unix
-process-cleanup behavior. The dependency lock owns updates; no maintained fork
-of that helper is checked in.
+The language client includes Unix process-tree cleanup in its bundled
+`lib/node/processes.js` code. No separate shell script ships in the VSIX.
 
 [`prepare-client.mjs`](integrations/vscode/scripts/prepare-client.mjs) is the
 single correction owner after `npm ci --ignore-scripts`; build and typecheck
@@ -226,8 +223,8 @@ no age exception is needed. Release-side dependency inspection found that VSCE 4
 and 4.1.1-0 still declare the affected range. This is a bounded local dependency
 override, not upstream endorsement or an advisory suppression. The inspected
 VSCE calls use retained named minimatch APIs through CommonJS, and the release
-build uses Node 24.22.3, above minimatch 11's Node 22 minimum. The installed
-language client's minimatch 5 dependency is outside this override.
+build uses Node 24.22.3. The language client requests `minimatch` `^11.0.9`
+directly. Both resolve to 11.0.10, which supports Node 20 or 22 and later.
 Real VSIX packaging, installed Electron-host behavior and a fresh complete Trivy
 scan must establish compatibility and remediation before release acceptance;
 the override alone is not passing evidence.

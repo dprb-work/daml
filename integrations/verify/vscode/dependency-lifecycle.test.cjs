@@ -79,7 +79,7 @@ test('failed asynchronous writer rejects once, releases cancellation, and emits 
     assert.equal(connection.hasPendingResponse(), false, 'failed writes must remove request tracking');
     assert.equal(cancellation.listeners(), 0, 'failed writes must release cancellation subscriptions');
     assert.equal(cancellation.disposals(), 1, 'a caller has exactly one terminal cleanup');
-    // The ignored async Promise executor in JSONRPC 8.2.0 rejects on the next turn.
+    // Let an unhandled rejection from the asynchronous write surface.
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(unhandled, []);
   } finally {

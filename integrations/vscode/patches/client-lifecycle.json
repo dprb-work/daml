@@ -4,19 +4,20 @@
   "license": "MIT; Copyright (c) Microsoft Corporation. All rights reserved. Original package License.txt notices remain authoritative.",
   "purpose": "Locally authored lifecycle corrections against the exact installed npm source bytes; node_modules outputs are derived, not maintained.",
   "packages": {
-    "vscode-jsonrpc": "8.2.0",
-    "vscode-languageclient": "9.0.1"
+    "vscode-jsonrpc": "10.0.2",
+    "vscode-languageclient": "12.0.0"
   },
   "files": [
     {
       "package": "vscode-jsonrpc",
       "file": "lib/common/connection.js",
-      "originalSha256": "b21227f1c33f30114dd20c38116db829db0799d39f06bba062a3fa68d0e25a61",
-      "correctedSha256": "c58845ddda9b7ba94de5a24cdecb4ca1440c81f0ed174ff51fbfb896c87c2dea",
+      "originalSha256": "d08ceacf8a54d95bff3218898228ed08d83b5d718a317189452421bcde356e3b",
+      "correctedSha256": "7771065fb6af94dd5fd05086e6e54ff108eba244aafdbeaab53c7648383aef6a",
       "edits": [
         {
-          "line": 1069,
+          "line": 1128,
           "before": [
+            "            // eslint-disable-next-line no-async-promise-executor\n",
             "            return new Promise(async (resolve, reject) => {\n",
             "                const resolveWithCleanup = (r) => {\n",
             "                    resolve(r);\n",
@@ -43,7 +44,7 @@
           ]
         },
         {
-          "line": 1075,
+          "line": 1135,
           "before": [
             "                const rejectWithCleanup = (r) => {\n",
             "                    reject(r);\n",
@@ -58,7 +59,7 @@
           ]
         },
         {
-          "line": 1080,
+          "line": 1140,
           "before": [
             "                const responsePromise = { method: method, timerStart: Date.now(), resolve: resolveWithCleanup, reject: rejectWithCleanup };\n"
           ],
@@ -77,23 +78,30 @@
           ]
         },
         {
-          "line": 1082,
+          "line": 1142,
           "before": [
+            "                    responsePromises.set(id, responsePromise);\n",
             "                    await messageWriter.write(requestMessage);\n",
-            "                    responsePromises.set(id, responsePromise);\n"
+            "                    if (tokenWasCancelled) {\n",
+            "                        sendCancellation(connection, id);\n",
+            "                    }\n"
           ],
           "after": [
-            "                    // Registration precedes even synchronous writer callbacks and disposal.\n",
-            "                    Promise.resolve(messageWriter.write(requestMessage)).then(undefined, writeFailed);\n"
+            "                    Promise.resolve(messageWriter.write(requestMessage)).then(() => {\n",
+            "                        if (tokenWasCancelled && !settled) {\n",
+            "                            sendCancellation(connection, id);\n",
+            "                        }\n",
+            "                    }, writeFailed);\n"
           ]
         },
         {
-          "line": 1086,
+          "line": 1149,
           "before": [
-            "                    logger.error(`Sending request failed.`);\n",
-            "                    // Writing the message failed. So we need to reject the promise.\n",
+            "                    // Writing the message failed. So we need to delete it from the response promises and\n",
+            "                    // reject it.\n",
+            "                    responsePromises.delete(id);\n",
             "                    responsePromise.reject(new messages_1.ResponseError(messages_1.ErrorCodes.MessageWriteError, error.message ? error.message : 'Unknown reason'));\n",
-            "                    throw error;\n"
+            "                    logger.error(`Sending request failed.`);\n"
           ],
           "after": [
             "                    writeFailed(error);\n"
@@ -104,20 +112,11 @@
     {
       "package": "vscode-languageclient",
       "file": "lib/common/client.js",
-      "originalSha256": "9d49ea9912f652bbdf749ddcd7e15526981c81355b3ff3c7bfb4277c405308d2",
-      "correctedSha256": "8b2df62b12b25fa139071dc3295bf83fbf2706f344d08749df7c20b8a556e977",
+      "originalSha256": "03bee3738fedf2663bbc9331e19550e43ff720a0e084daaa89db0d5561c9a691",
+      "correctedSha256": "9bcc7ec4baffc2b47239e38ad7cbceb7235bb29fd350e2cae8d2cc6cc9c90669",
       "edits": [
         {
-          "line": 642,
-          "before": [
-            "    async start() {\n"
-          ],
-          "after": [
-            "    start() {\n"
-          ]
-        },
-        {
-          "line": 656,
+          "line": 937,
           "before": [],
           "after": [
             "        const attempt = {\n",
@@ -128,14 +127,14 @@
           ]
         },
         {
-          "line": 680,
+          "line": 958,
           "before": [],
           "after": [
             "        void (async () => {\n"
           ]
         },
         {
-          "line": 681,
+          "line": 959,
           "before": [
             "            const connection = await this.createConnection();\n"
           ],
@@ -145,7 +144,7 @@
           ]
         },
         {
-          "line": 772,
+          "line": 1050,
           "before": [
             "            await this.initialize(connection);\n"
           ],
@@ -155,9 +154,13 @@
           ]
         },
         {
-          "line": 776,
+          "line": 1054,
           "before": [
-            "            this.$state = ClientState.StartFailed;\n",
+            "            // If the connection closed during the start, the close handling may already have\n",
+            "            // moved the client on, for example to a restart. Only a current start fails it.\n",
+            "            if (this._onStart === promise) {\n",
+            "                this.$state = ClientState.StartFailed;\n",
+            "            }\n",
             "            this.error(`${this._name} client: couldn't create connection to server.`, error, 'force');\n",
             "            reject(error);\n"
           ],
@@ -173,9 +176,9 @@
           ]
         },
         {
-          "line": 780,
+          "line": 1062,
           "before": [
-            "        return this._onStart;\n"
+            "        return promise;\n"
           ],
           "after": [
             "        })();\n",
@@ -183,7 +186,7 @@
           ]
         },
         {
-          "line": 791,
+          "line": 1073,
           "before": [
             "    async initialize(connection) {\n"
           ],
@@ -198,7 +201,7 @@
           ]
         },
         {
-          "line": 819,
+          "line": 1101,
           "before": [
             "                const result = await this.doInitialize(connection, initParams);\n"
           ],
@@ -208,7 +211,7 @@
           ]
         },
         {
-          "line": 829,
+          "line": 1111,
           "before": [
             "            return this.doInitialize(connection, initParams);\n"
           ],
@@ -217,7 +220,7 @@
           ]
         },
         {
-          "line": 832,
+          "line": 1114,
           "before": [
             "    async doInitialize(connection, initParams) {\n",
             "        try {\n",
@@ -276,9 +279,51 @@
             "            // }\n",
             "            await connection.sendNotification(vscode_languageserver_protocol_1.InitializedNotification.type, {});\n",
             "            this.hookFileEvents(connection);\n",
+            "            this.hookLogLevelChanged(connection);\n",
             "            this.hookConfigurationChanged(connection);\n",
             "            this.initializeFeatures(connection);\n",
-            "            return result;\n"
+            "            return result;\n",
+            "        }\n",
+            "        catch (error) {\n",
+            "            // A retry settles the start of the client, so its outcome is returned rather\n",
+            "            // than run in the background after start() has already rejected.\n",
+            "            if (this._clientOptions.initializationFailedHandler) {\n",
+            "                if (this._clientOptions.initializationFailedHandler(error)) {\n",
+            "                    return this.initialize(connection);\n",
+            "                }\n",
+            "            }\n",
+            "            else if (error instanceof vscode_languageserver_protocol_1.ResponseError && error.data && error.data.retry) {\n",
+            "                // The connection can close while the message is shown. The close handling then\n",
+            "                // already cleaned up or restarted the client, so settle the start without\n",
+            "                // waiting for the user and ignore the stale answer.\n",
+            "                const item = await Promise.race([\n",
+            "                    vscode_1.window.showErrorMessage(error.message, { title: 'Retry', id: 'retry' }),\n",
+            "                    connection.closed.then(() => {\n",
+            "                        throw new Error(`Connection to server got closed before initialization was retried.`);\n",
+            "                    })\n",
+            "                ]);\n",
+            "                if (item && item.id === 'retry') {\n",
+            "                    return this.initialize(connection);\n",
+            "                }\n",
+            "            }\n",
+            "            else {\n",
+            "                if (error && error.message) {\n",
+            "                    void vscode_1.window.showErrorMessage(error.message);\n",
+            "                }\n",
+            "                this.error('Server initialization failed.', error);\n",
+            "            }\n",
+            "            this.stopAfterFailedInitialize();\n",
+            "            throw error;\n",
+            "        }\n",
+            "    }\n",
+            "    stopAfterFailedInitialize() {\n",
+            "        // The client is still starting, so the base shutdown rejects because the client is\n",
+            "        // not running. Calling stop() still lets subclasses release what they own: the Node\n",
+            "        // client terminates the server process. Nothing awaits the result, so handle the\n",
+            "        // rejection here instead of leaving it unhandled.\n",
+            "        this.stop().catch((error) => {\n",
+            "            this.error(`Stopping server failed`, error, false);\n",
+            "        });\n"
           ],
           "after": [
             "    async doInitialize(connection, initParams, attempt) {\n",
@@ -286,32 +331,8 @@
             "        const result = await connection.initialize(initParams);\n",
             "        this.checkStartAttempt(attempt);\n",
             "        if (result.capabilities.positionEncoding !== undefined && result.capabilities.positionEncoding !== vscode_languageserver_protocol_1.PositionEncodingKind.UTF16) {\n",
-            "            throw new Error(`Unsupported position encoding (${result.capabilities.positionEncoding}) received from server ${this.name}`);\n"
-          ]
-        },
-        {
-          "line": 893,
-          "before": [
-            "        catch (error) {\n",
-            "            if (this._clientOptions.initializationFailedHandler) {\n",
-            "                if (this._clientOptions.initializationFailedHandler(error)) {\n",
-            "                    void this.initialize(connection);\n",
-            "                }\n",
-            "                else {\n",
-            "                    void this.stop();\n",
-            "                }\n",
-            "            }\n",
-            "            else if (error instanceof vscode_languageserver_protocol_1.ResponseError && error.data && error.data.retry) {\n",
-            "                void vscode_1.window.showErrorMessage(error.message, { title: 'Retry', id: 'retry' }).then(item => {\n",
-            "                    if (item && item.id === 'retry') {\n",
-            "                        void this.initialize(connection);\n",
-            "                    }\n",
-            "                    else {\n",
-            "                        void this.stop();\n",
-            "                    }\n",
-            "                });\n"
-          ],
-          "after": [
+            "            throw new Error(`Unsupported position encoding (${result.capabilities.positionEncoding}) received from server ${this.name}`);\n",
+            "        }\n",
             "        this._initializeResult = result;\n",
             "        let textDocumentSyncOptions = undefined;\n",
             "        if (Is.number(result.capabilities.textDocumentSync)) {\n",
@@ -320,39 +341,18 @@
             "                    openClose: false,\n",
             "                    change: vscode_languageserver_protocol_1.TextDocumentSyncKind.None,\n",
             "                    save: undefined\n",
-            "                };\n"
-          ]
-        },
-        {
-          "line": 913,
-          "before": [
-            "                if (error && error.message) {\n",
-            "                    void vscode_1.window.showErrorMessage(error.message);\n",
-            "                }\n",
-            "                this.error('Server initialization failed.', error);\n",
-            "                void this.stop();\n"
-          ],
-          "after": [
+            "                };\n",
+            "            }\n",
+            "            else {\n",
             "                textDocumentSyncOptions = {\n",
             "                    openClose: true,\n",
             "                    change: result.capabilities.textDocumentSync,\n",
             "                    save: {\n",
             "                        includeText: false\n",
             "                    }\n",
-            "                };\n"
-          ]
-        },
-        {
-          "line": 919,
-          "before": [
-            "            throw error;\n"
-          ],
-          "after": []
-        },
-        {
-          "line": 921,
-          "before": [],
-          "after": [
+            "                };\n",
+            "            }\n",
+            "        }\n",
             "        else if (result.capabilities.textDocumentSync !== undefined && result.capabilities.textDocumentSync !== null) {\n",
             "            textDocumentSyncOptions = result.capabilities.textDocumentSync;\n",
             "        }\n",
@@ -378,9 +378,6 @@
             "            this._progressDisposables.set(token, connection.onProgress(data.type, token, data.handler));\n",
             "        }\n",
             "        this._pendingProgressHandlers.clear();\n",
-            "        // if (this._clientOptions.suspend.mode !== SuspendMode.off) {\n",
-            "        // \tthis._idleInterval =  RAL().timer.setInterval(() => this.checkSuspend(), this._clientOptions.suspend.interval);\n",
-            "        // }\n",
             "        this.checkStartAttempt(attempt);\n",
             "        await connection.sendNotification(vscode_languageserver_protocol_1.InitializedNotification.type, {});\n",
             "        this.checkStartAttempt(attempt);\n",
@@ -389,6 +386,8 @@
             "        this.checkStartAttempt(attempt);\n",
             "        this.hookFileEvents(connection);\n",
             "        this.checkStartAttempt(attempt);\n",
+            "        this.hookLogLevelChanged(connection);\n",
+            "        this.checkStartAttempt(attempt);\n",
             "        this.hookConfigurationChanged(connection);\n",
             "        this.checkStartAttempt(attempt);\n",
             "        this.initializeFeatures(connection);\n",
@@ -396,7 +395,7 @@
           ]
         },
         {
-          "line": 947,
+          "line": 1242,
           "before": [
             "        // If the client is stopped or in its initial state return.\n",
             "        if (this.$state === ClientState.Stopped || this.$state === ClientState.Initial) {\n"
@@ -412,7 +411,7 @@
           ]
         },
         {
-          "line": 960,
+          "line": 1255,
           "before": [
             "        const connection = this.activeConnection();\n",
             "        // We can't stop a client that is not running (e.g. has no connection). Especially not\n",
@@ -459,7 +458,7 @@
           ]
         },
         {
-          "line": 965,
+          "line": 1260,
           "before": [],
           "after": [
             "        }\n",
@@ -470,7 +469,7 @@
           ]
         },
         {
-          "line": 968,
+          "line": 1263,
           "before": [
             "        this.cleanUp(mode);\n",
             "        const tp = new Promise(c => { (0, vscode_languageserver_protocol_1.RAL)().timer.setTimeout(c, timeout); });\n"
@@ -483,14 +482,14 @@
           ]
         },
         {
-          "line": 971,
+          "line": 1266,
           "before": [],
           "after": [
             "            this.cleanUp(mode);\n"
           ]
         },
         {
-          "line": 972,
+          "line": 1267,
           "before": [],
           "after": [
             "            if (!retiring) {\n",
@@ -499,76 +498,79 @@
           ]
         },
         {
-          "line": 979,
+          "line": 1285,
           "before": [
-            "                connection.dispose();\n"
+            "                    result.dispose();\n"
           ],
           "after": []
         },
         {
-          "line": 985,
+          "line": 1292,
           "before": [
-            "        }, (error) => {\n"
+            "            finally {\n"
           ],
           "after": [
-            "        }).catch((error) => {\n",
-            "            stopFailed = true;\n"
+            "            catch (error) {\n",
+            "                stopFailed = true;\n",
+            "                throw error;\n",
+            "            }\n",
+            "            finally {\n"
           ]
         },
         {
-          "line": 989,
+          "line": 1293,
           "before": [
-            "            this.$state = ClientState.Stopped;\n",
-            "            mode === 'stop' && this.cleanUpChannel();\n",
-            "            this._onStart = undefined;\n",
-            "            this._onStop = undefined;\n",
-            "            this._connection = undefined;\n",
-            "            this._ignoredRegistrations.clear();\n"
-          ],
-          "after": [
-            "            retiring = false;\n",
-            "            timer.dispose();\n",
-            "            let finalizationFailed = false;\n",
-            "            let finalizationError;\n",
-            "            // Always settle callers on the captured connection, even on failure/timeout.\n",
-            "            try {\n",
-            "                connection.dispose();\n",
-            "            }\n",
-            "            catch (error) {\n",
-            "                finalizationFailed = true;\n",
-            "                finalizationError = error;\n",
-            "            }\n",
-            "            try {\n",
-            "                if (this._startAttempt === attempt) {\n",
-            "                    this._startAttempt = undefined;\n",
-            "                    attempt?.source.dispose();\n",
-            "                }\n",
-            "                mode === 'stop' && this.cleanUpChannel();\n",
-            "            }\n",
-            "            catch (error) {\n",
-            "                if (!finalizationFailed) {\n",
-            "                    finalizationFailed = true;\n",
-            "                    finalizationError = error;\n",
-            "                }\n",
-            "            }\n",
-            "            finally {\n",
+            "                this.$state = ClientState.Stopped;\n",
+            "                mode === ShutdownMode.Stop && this.cleanUpChannel();\n",
             "                this._onStart = undefined;\n",
             "                this._onStop = undefined;\n",
             "                this._connection = undefined;\n",
-            "                this._ignoredRegistrations.clear();\n",
-            "                this.$state = ClientState.Stopped;\n",
-            "            }\n",
-            "            if (finalizationFailed) {\n",
-            "                if (!stopFailed) {\n",
-            "                    throw finalizationError;\n",
+            "                this._ignoredRegistrations.clear();\n"
+          ],
+          "after": [
+            "                retiring = false;\n",
+            "                timer.dispose();\n",
+            "                let finalizationFailed = false;\n",
+            "                let finalizationError;\n",
+            "                // Always settle callers on the captured connection, even on failure/timeout.\n",
+            "                try {\n",
+            "                    connection.dispose();\n",
             "                }\n",
-            "                // A secondary cleanup failure cannot replace the original stop failure.\n",
-            "                this.error('Finalizing the stopped connection failed.', finalizationError, false);\n",
-            "            }\n"
+            "                catch (error) {\n",
+            "                    finalizationFailed = true;\n",
+            "                    finalizationError = error;\n",
+            "                }\n",
+            "                try {\n",
+            "                    if (this._startAttempt === attempt) {\n",
+            "                        this._startAttempt = undefined;\n",
+            "                        attempt?.source.dispose();\n",
+            "                    }\n",
+            "                    mode === 'stop' && this.cleanUpChannel();\n",
+            "                }\n",
+            "                catch (error) {\n",
+            "                    if (!finalizationFailed) {\n",
+            "                        finalizationFailed = true;\n",
+            "                        finalizationError = error;\n",
+            "                    }\n",
+            "                }\n",
+            "                finally {\n",
+            "                    this._onStart = undefined;\n",
+            "                    this._onStop = undefined;\n",
+            "                    this._connection = undefined;\n",
+            "                    this._ignoredRegistrations.clear();\n",
+            "                    this.$state = ClientState.Stopped;\n",
+            "                }\n",
+            "                if (finalizationFailed) {\n",
+            "                    if (!stopFailed) {\n",
+            "                        throw finalizationError;\n",
+            "                    }\n",
+            "                    // A secondary cleanup failure cannot replace the original stop failure.\n",
+            "                    this.error('Finalizing the stopped connection failed.', finalizationError, false);\n",
+            "                }\n"
           ]
         },
         {
-          "line": 1137,
+          "line": 1464,
           "before": [
             "    async createConnection() {\n"
           ],
@@ -577,7 +579,7 @@
           ]
         },
         {
-          "line": 1139,
+          "line": 1466,
           "before": [],
           "after": [
             "            if (this._startAttempt !== attempt || attempt.source.token.isCancellationRequested) {\n",
@@ -586,7 +588,7 @@
           ]
         },
         {
-          "line": 1142,
+          "line": 1469,
           "before": [],
           "after": [
             "            if (this._startAttempt !== attempt || attempt.source.token.isCancellationRequested) {\n",
@@ -595,10 +597,10 @@
           ]
         },
         {
-          "line": 1144,
+          "line": 1471,
           "before": [
             "        const transports = await this.createMessageTransports(this._clientOptions.stdioEncoding || 'utf8');\n",
-            "        this._connection = createConnection(transports.reader, transports.writer, errorHandler, closeHandler, this._clientOptions.connectionOptions);\n",
+            "        this._connection = createConnection(transports.reader, transports.writer, errorHandler, closeHandler, this, this._clientOptions.connectionOptions);\n",
             "        return this._connection;\n"
           ],
           "after": [
@@ -612,7 +614,7 @@
             "            }\n",
             "            this.checkStartAttempt(attempt);\n",
             "        }\n",
-            "        const connection = createConnection(transports.reader, transports.writer, errorHandler, closeHandler, this._clientOptions.connectionOptions);\n",
+            "        const connection = createConnection(transports.reader, transports.writer, errorHandler, closeHandler, this, this._clientOptions.connectionOptions);\n",
             "        attempt.connection = connection;\n",
             "        this.checkStartAttempt(attempt);\n",
             "        this._connection = connection;\n",
@@ -620,7 +622,7 @@
           ]
         },
         {
-          "line": 1149,
+          "line": 1476,
           "before": [
             "        // Check whether this is a normal shutdown in progress or the client stopped normally.\n",
             "        if (this.$state === ClientState.Stopped) {\n",
@@ -633,7 +635,7 @@
           ]
         },
         {
-          "line": 1160,
+          "line": 1487,
           "before": [],
           "after": [
             "        }\n",
@@ -648,7 +650,7 @@
           ]
         },
         {
-          "line": 1170,
+          "line": 1497,
           "before": [],
           "after": [
             "        if (this._connection !== connection || this._startAttempt !== attempt || this.$state === ClientState.Stopping || this.$state === ClientState.Stopped) {\n",
@@ -657,7 +659,7 @@
           ]
         },
         {
-          "line": 1171,
+          "line": 1498,
           "before": [],
           "after": [
             "        this._startAttempt = undefined;\n",
@@ -665,14 +667,14 @@
           ]
         },
         {
-          "line": 1193,
+          "line": 1523,
           "before": [],
           "after": [
             "        const attempt = this._startAttempt;\n"
           ]
         },
         {
-          "line": 1194,
+          "line": 1524,
           "before": [],
           "after": [
             "        if (this._startAttempt !== attempt || attempt?.source.token.isCancellationRequested) {\n",
@@ -681,7 +683,7 @@
           ]
         },
         {
-          "line": 1195,
+          "line": 1525,
           "before": [],
           "after": [
             "            if (this.$state === ClientState.Starting && attempt !== undefined) {\n",
@@ -690,7 +692,7 @@
           ]
         },
         {
-          "line": 1380,
+          "line": 1731,
           "before": [],
           "after": [
             "        const attempt = this._startAttempt;\n",
@@ -698,14 +700,14 @@
           ]
         },
         {
-          "line": 1382,
+          "line": 1733,
           "before": [],
           "after": [
             "            this.checkStartAttempt(attempt);\n"
           ]
         },
         {
-          "line": 1387,
+          "line": 1738,
           "before": [],
           "after": [
             "            this.checkStartAttempt(attempt);\n"
@@ -716,11 +718,33 @@
     {
       "package": "vscode-languageclient",
       "file": "lib/node/main.js",
-      "originalSha256": "b394e86ef9e96fe115bf24023bb20f7278f413832c55730c5783c2bc8eef1a65",
-      "correctedSha256": "c6d485fc0587a39ef05117a883c3db2da6834df234bbb78fab68937786969022",
+      "originalSha256": "c18b182bdc48665165b77436c37d14edc9de651e5d9352ff8fda5cce31f5b430",
+      "correctedSha256": "3d3cae3efbc93916b86bc32420242f83bfa72af212db145b1f2cdc0552372736",
       "edits": [
         {
-          "line": 150,
+          "line": 145,
+          "before": [
+            "            stderr: (input, outputChannel) => {\n"
+          ],
+          "after": [
+            "            stderr: (input, outputChannel, token) => {\n"
+          ]
+        },
+        {
+          "line": 151,
+          "before": [
+            "                }).on('line', data => outputChannel.error(data));\n"
+          ],
+          "after": [
+            "                }).on('line', data => {\n",
+            "                    if (!token?.isCancellationRequested) {\n",
+            "                        outputChannel.error(data);\n",
+            "                    }\n",
+            "                });\n"
+          ]
+        },
+        {
+          "line": 200,
           "before": [],
           "after": [
             "        const process = this._serverProcess;\n",
@@ -728,7 +752,7 @@
           ]
         },
         {
-          "line": 151,
+          "line": 201,
           "before": [
             "            if (this._serverProcess) {\n",
             "                const toCheck = this._serverProcess;\n",
@@ -744,7 +768,7 @@
           ]
         },
         {
-          "line": 157,
+          "line": 207,
           "before": [
             "                this._isDetached = undefined;\n"
           ],
@@ -755,7 +779,7 @@
           ]
         },
         {
-          "line": 179,
+          "line": 229,
           "before": [],
           "after": [
             "        const process = this._serverProcess;\n",
@@ -763,7 +787,7 @@
           ]
         },
         {
-          "line": 180,
+          "line": 230,
           "before": [],
           "after": [
             "        this._isDetached = undefined;\n",
@@ -773,405 +797,48 @@
           ]
         },
         {
-          "line": 188,
+          "line": 238,
           "before": [
-            "    createMessageTransports(encoding) {\n"
+            "    async createMessageTransports(_encoding) {\n"
           ],
           "after": [
-            "    createMessageTransports(encoding, token = node_1.CancellationToken.None) {\n",
-            "        let ownedProcess;\n",
-            "        let ownedDetached = false;\n",
-            "        let processReleased = false;\n",
-            "        const appendOutput = (data) => {\n",
-            "            // Keep draining old pipes, but never publish through a retired attempt.\n",
-            "            if (!token.isCancellationRequested && !processReleased) {\n",
-            "                this.outputChannel.append(Is.string(data) ? data : data.toString(encoding));\n",
-            "            }\n",
-            "        };\n",
-            "        const releaseProcess = () => {\n",
-            "            if (ownedProcess === undefined || processReleased) {\n",
-            "                return;\n",
-            "            }\n",
-            "            processReleased = true;\n",
-            "            if (this._serverProcess === ownedProcess) {\n",
-            "                this._serverProcess = undefined;\n",
-            "                this._isDetached = undefined;\n",
-            "            }\n",
-            "            if (!ownedDetached) {\n",
-            "                this.checkProcessDied(ownedProcess);\n",
-            "            }\n",
-            "        };\n",
-            "        const checkCancelled = () => {\n",
+            "    async createMessageTransports(_encoding, token = node_1.CancellationToken.None) {\n"
+          ]
+        },
+        {
+          "line": 316,
+          "before": [],
+          "after": [
             "            if (token.isCancellationRequested) {\n",
-            "                releaseProcess();\n",
             "                throw new node_1.ResponseError(node_1.ErrorCodes.ConnectionInactive, 'Client startup was cancelled.');\n",
-            "            }\n",
-            "        };\n",
-            "        const ownProcess = (process, detached = false) => {\n",
-            "            ownedProcess = process;\n",
-            "            ownedDetached = detached;\n",
-            "            checkCancelled();\n",
-            "            this._serverProcess = process;\n",
-            "            this._isDetached = detached;\n",
-            "        };\n",
-            "        const cancellation = token.onCancellationRequested(releaseProcess);\n",
-            "        const finishAcquisition = (promise) => Promise.resolve(promise).then(transports => {\n",
-            "            if (token.isCancellationRequested) {\n",
-            "                try {\n",
-            "                    transports.writer.dispose();\n",
-            "                }\n",
-            "                finally {\n",
-            "                    transports.reader.dispose();\n",
-            "                }\n",
-            "                checkCancelled();\n",
-            "            }\n",
-            "            return transports;\n",
-            "        }, error => {\n",
-            "            releaseProcess();\n",
-            "            throw error;\n",
-            "        }).finally(() => cancellation.dispose());\n"
+            "            }\n"
           ]
         },
         {
-          "line": 224,
+          "line": 469,
           "before": [
-            "            return server().then((result) => {\n"
+            "                    pipeStderr(serverProcess.stderr, this.outputChannel);\n"
           ],
           "after": [
-            "            if (token.isCancellationRequested) {\n",
-            "                cancellation.dispose();\n",
-            "                return Promise.reject(new node_1.ResponseError(node_1.ErrorCodes.ConnectionInactive, 'Client startup was cancelled.'));\n",
-            "            }\n",
-            "            return finishAcquisition(Promise.resolve().then(() => {\n",
-            "                checkCancelled();\n",
-            "                return server();\n",
-            "            }).then((result) => {\n"
+            "                    pipeStderr(serverProcess.stderr, this.outputChannel, token);\n"
           ]
         },
         {
-          "line": 226,
+          "line": 514,
           "before": [
-            "                    this._isDetached = !!result.detached;\n"
+            "            if (this._serverProcess !== undefined) {\n"
           ],
-          "after": []
+          "after": [
+            "            if (!token.isCancellationRequested && this._serverProcess !== undefined) {\n"
+          ]
         },
         {
-          "line": 230,
-          "before": [
-            "                    this._isDetached = !!result.detached;\n"
-          ],
-          "after": []
-        },
-        {
-          "line": 235,
+          "line": 516,
           "before": [],
           "after": [
-            "                    let detached;\n"
-          ]
-        },
-        {
-          "line": 237,
-          "before": [
-            "                        this._isDetached = result.detached;\n"
-          ],
-          "after": [
-            "                        detached = result.detached;\n"
-          ]
-        },
-        {
-          "line": 241,
-          "before": [
-            "                        this._isDetached = false;\n"
-          ],
-          "after": [
-            "                        detached = false;\n"
-          ]
-        },
-        {
-          "line": 243,
-          "before": [
-            "                    cp.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                    ownProcess(cp, detached);\n",
-            "                    cp.stderr.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 246,
-          "before": [
-            "            });\n"
-          ],
-          "after": [
-            "            }));\n"
-          ]
-        },
-        {
-          "line": 263,
-          "before": [
-            "        return this._getServerWorkingDir(json.options).then(serverWorkingDir => {\n"
-          ],
-          "after": [
-            "        return finishAcquisition(this._getServerWorkingDir(json.options).then(serverWorkingDir => {\n",
-            "            // Working-directory resolution is asynchronous; cancellation wins before spawn.\n",
-            "            checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 299,
-          "before": [],
-          "after": [
-            "                        checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 303,
-          "before": [
-            "                        this._serverProcess = serverProcess;\n",
-            "                        serverProcess.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                        ownProcess(serverProcess, !!json.options?.detached);\n",
-            "                        serverProcess.stderr.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 306,
-          "before": [
-            "                            serverProcess.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                            serverProcess.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 315,
-          "before": [],
-          "after": [
-            "                            checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 319,
-          "before": [
-            "                            this._serverProcess = process;\n",
-            "                            process.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                            process.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                            ownProcess(process, !!json.options?.detached);\n",
-            "                            process.stderr.on('data', appendOutput);\n",
-            "                            process.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 329,
-          "before": [],
-          "after": [
-            "                            checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 333,
-          "before": [
-            "                            this._serverProcess = process;\n",
-            "                            process.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                            process.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                            ownProcess(process, !!json.options?.detached);\n",
-            "                            process.stderr.on('data', appendOutput);\n",
-            "                            process.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 366,
-          "before": [],
-          "after": [
-            "                            checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 368,
-          "before": [
-            "                            this._serverProcess = sp;\n",
-            "                            sp.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                            ownProcess(sp, !!json.options?.detached);\n",
-            "                            sp.stderr.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 371,
-          "before": [
-            "                                sp.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                                resolve({ reader: new node_1.IPCMessageReader(this._serverProcess), writer: new node_1.IPCMessageWriter(this._serverProcess) });\n"
-          ],
-          "after": [
-            "                                sp.stdout.on('data', appendOutput);\n",
-            "                                resolve({ reader: new node_1.IPCMessageReader(sp), writer: new node_1.IPCMessageWriter(sp) });\n"
-          ]
-        },
-        {
-          "line": 380,
-          "before": [],
-          "after": [
-            "                                checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 382,
-          "before": [
-            "                                this._serverProcess = sp;\n",
-            "                                sp.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                                sp.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                                ownProcess(sp, !!json.options?.detached);\n",
-            "                                sp.stderr.on('data', appendOutput);\n",
-            "                                sp.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 388,
-          "before": [
-            "                            }, reject);\n"
-          ],
-          "after": [
-            "                            }).catch(reject);\n"
-          ]
-        },
-        {
-          "line": 392,
-          "before": [],
-          "after": [
-            "                                checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 394,
-          "before": [
-            "                                this._serverProcess = sp;\n",
-            "                                sp.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                                sp.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                                ownProcess(sp, !!json.options?.detached);\n",
-            "                                sp.stderr.on('data', appendOutput);\n",
-            "                                sp.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 400,
-          "before": [
-            "                            }, reject);\n"
-          ],
-          "after": [
-            "                            }).catch(reject);\n"
-          ]
-        },
-        {
-          "line": 426,
-          "before": [],
-          "after": [
-            "                    checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 430,
-          "before": [
-            "                    serverProcess.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                    this._serverProcess = serverProcess;\n"
-          ],
-          "after": [
-            "                    serverProcess.stderr.on('data', appendOutput);\n",
-            "                    ownProcess(serverProcess, !!json.options?.detached);\n"
-          ]
-        },
-        {
-          "line": 437,
-          "before": [],
-          "after": [
-            "                        checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 441,
-          "before": [
-            "                        this._serverProcess = serverProcess;\n"
-          ],
-          "after": [
-            "                        ownProcess(serverProcess, !!json.options?.detached);\n"
-          ]
-        },
-        {
-          "line": 443,
-          "before": [
-            "                        serverProcess.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                        serverProcess.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                        serverProcess.stderr.on('data', appendOutput);\n",
-            "                        serverProcess.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 452,
-          "before": [],
-          "after": [
-            "                        checkCancelled();\n"
-          ]
-        },
-        {
-          "line": 456,
-          "before": [
-            "                        this._serverProcess = serverProcess;\n"
-          ],
-          "after": [
-            "                        ownProcess(serverProcess, !!json.options?.detached);\n"
-          ]
-        },
-        {
-          "line": 458,
-          "before": [
-            "                        serverProcess.stderr.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n",
-            "                        serverProcess.stdout.on('data', data => this.outputChannel.append(Is.string(data) ? data : data.toString(encoding)));\n"
-          ],
-          "after": [
-            "                        serverProcess.stderr.on('data', appendOutput);\n",
-            "                        serverProcess.stdout.on('data', appendOutput);\n"
-          ]
-        },
-        {
-          "line": 468,
-          "before": [
-            "            if (this._serverProcess !== undefined) {\n",
-            "                this._serverProcess.on('exit', (code, signal) => {\n",
-            "                    if (code !== null) {\n"
-          ],
-          "after": [
-            "            if (ownedProcess !== undefined) {\n",
-            "                ownedProcess.on('exit', (code, signal) => {\n",
-            "                    if (!token.isCancellationRequested && !processReleased && code !== null) {\n"
-          ]
-        },
-        {
-          "line": 473,
-          "before": [
-            "                    if (signal !== null) {\n"
-          ],
-          "after": [
-            "                    if (!token.isCancellationRequested && !processReleased && signal !== null) {\n"
-          ]
-        },
-        {
-          "line": 478,
-          "before": [
-            "        });\n"
-          ],
-          "after": [
-            "        }));\n"
+            "                    if (token.isCancellationRequested) {\n",
+            "                        return;\n",
+            "                    }\n"
           ]
         }
       ]
@@ -1179,11 +846,18 @@
     {
       "package": "vscode-languageclient",
       "file": "lib/common/client.d.ts",
-      "originalSha256": "e075f80c58c0bd28fcde71fab65fa9ab819632af4c91ca9f7ee2265c9877cc3b",
-      "correctedSha256": "c0fab43722a3a95aacf0c0cd848160bfda38d5ea15ef4fc4d5393bd66f7537e6",
+      "originalSha256": "f16f0dda08274215a649f2bacd743042d5d46765d1038f884acc9f542b128c1b",
+      "correctedSha256": "e81c482fe09c794fe7cc24c5447e91eaf8e9b36d9da67c73c40e8c775d4a6fb0",
       "edits": [
         {
-          "line": 390,
+          "line": 411,
+          "before": [
+            "    private stopAfterFailedInitialize;\n"
+          ],
+          "after": []
+        },
+        {
+          "line": 428,
           "before": [
             "    protected abstract createMessageTransports(encoding: string): Promise<MessageTransports>;\n"
           ],
@@ -1196,11 +870,11 @@
     {
       "package": "vscode-languageclient",
       "file": "lib/node/main.d.ts",
-      "originalSha256": "a7ea0aa51cc02eb74815c4d016748e9c3026223bfefb1b963de07492171bcc45",
-      "correctedSha256": "3b8c6e698bc49ceaacb3dc34523309f8c0003bb0aa57b97808a8c28bbf494e0a",
+      "originalSha256": "52139f9b8f2e19136e07975b323a21acbf37a8bed9a428d97c6bd805d2e6962f",
+      "correctedSha256": "31482aed2af58859eb042a2bd21cdb1cad4d0278335c1cf7a448abee6b659188",
       "edits": [
         {
-          "line": 7,
+          "line": 6,
           "before": [
             "import { InitializeParams } from 'vscode-languageserver-protocol/node';\n"
           ],
@@ -1209,9 +883,9 @@
           ]
         },
         {
-          "line": 88,
+          "line": 109,
           "before": [
-            "    protected createMessageTransports(encoding: string): Promise<MessageTransports>;\n"
+            "    protected createMessageTransports(_encoding: string): Promise<MessageTransports>;\n"
           ],
           "after": [
             "    protected createMessageTransports(encoding: string, token?: CancellationToken): Promise<MessageTransports>;\n"

@@ -24,7 +24,7 @@ npm run package
 code --install-extension definitively-asserted-daml-0.2.2.vsix
 ```
 
-For another VS Code-compatible editor, use its **Install from VSIX** command and select the generated file. The declared VS Code engine baseline is `^1.85.0`. This project does not publish the extension to a marketplace.
+For another VS Code-compatible editor, use its **Install from VSIX** command and select the generated file. The declared VS Code engine baseline is `^1.91.0`. This project does not publish the extension to a marketplace.
 
 ## Executable setting and workspace trust
 
@@ -73,13 +73,11 @@ pinning a second filename in its installed-host checks. See
 
 Dependencies are pinned in `package.json` and `package-lock.json`. Use
 `npm run typecheck` with TypeScript 7.0.2 for strict checking against the declared
-VS Code 1.85 API baseline. The `Node16` module and resolution settings replace
+VS Code 1.91 API baseline. The `Node16` module and resolution settings replace
 the legacy `node` resolver removed in
 [TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/).
 The extension remains CommonJS; esbuild still produces the shipped CJS bundle.
 Packaging does not publish to a marketplace.
-
-The build stages the pinned language client's upstream `terminateProcess.sh` beside the bundled JavaScript, with executable permission. Keep that runtime asset when changing bundlers: the standard client uses it to terminate lingering server process trees on Linux/macOS after shutdown.
 
 `npm run prepare:client` applies the reviewed, exact-version lifecycle
 corrections in `patches/client-lifecycle.json`. Build and typecheck call it
