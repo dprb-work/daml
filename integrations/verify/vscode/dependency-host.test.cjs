@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const dependencyRequire = createRequire(path.join(__dirname, '../../vscode/package.json'));
 const rpc = dependencyRequire('vscode-jsonrpc/node');
-const { BaseLanguageClient, LanguageClient, State, CloseAction, ErrorAction } = dependencyRequire('vscode-languageclient');
+const { BaseLanguageClient, LanguageClient, State, CloseAction, ErrorAction } = dependencyRequire('vscode-languageclient/node');
 
 function deferred() {
   let resolve;
@@ -27,7 +27,7 @@ async function bounded(promise, label) {
 }
 
 // Only the supported transport seam is supplied. Startup, initialization,
-// request tracking, shutdown and disposal are the actual 9.0.1 implementation,
+// request tracking, shutdown and disposal are the installed implementation,
 // running with real VS Code and real JSONRPC, not a fake editor API.
 function fixture({ acquisition, initialize, shutdown, disposeFailure, useDefaultErrorHandler = false } = {}) {
   const clientToServer = new PassThrough();
@@ -239,7 +239,7 @@ async function cancelNodeWorkingDirectoryLookup() {
   const children = [];
   const states = [];
   const spawn = cp.spawn;
-  // Version-sensitive fixture seam in pinned Node LanguageClient 9.0.1:
+  // Version-sensitive fixture seam in the pinned Node LanguageClient:
   // _getServerWorkingDir owns the asynchronous filesystem lookup before spawn.
   // Only that lookup is delayed; launch, cancellation and cleanup remain real.
   class NodeClient extends LanguageClient {

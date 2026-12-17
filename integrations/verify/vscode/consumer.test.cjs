@@ -149,9 +149,10 @@ async function lateProcessOutput(SessionLanguageClient, sdk, observer) {
   }
 }
 async function run() {
-  const sdkRoot = path.dirname(dependencyRequire.resolve('vscode-languageclient/package.json'));
+  // The Node entry and the common client share lib/; package.json is not exported.
+  const sdkLib = path.dirname(path.dirname(dependencyRequire.resolve('vscode-languageclient/node')));
   const compiled = process.env.DAML_SESSION_CLIENT_MODULE;
-  const observer = observeVscode(filename => filename === compiled || filename?.startsWith(`${sdkRoot}${path.sep}`));
+  const observer = observeVscode(filename => filename === compiled || filename?.startsWith(`${sdkLib}${path.sep}`));
   const unhandled = [];
   const onUnhandled = reason => unhandled.push(reason);
   process.on('unhandledRejection', onUnhandled);

@@ -3,7 +3,7 @@
   "publisher": "dprb-work",
   "version": "0.0.0",
   "private": true,
-  "engines": { "vscode": "^1.85.0" },
+  "engines": { "vscode": "^1.91.0" },
   "activationEvents": ["*"],
   "main": "./extension.cjs"
 }

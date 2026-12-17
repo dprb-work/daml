@@ -35,8 +35,9 @@ module.exports = function observeVscode(acceptParent) {
       get(_receiver, key) {
         const object = target;
         if (key === 'dispose') return () => { const result = object.dispose(); record.disposed = true; operation('dispose'); return result; };
-        if (output && (key === 'append' || key === 'appendLine')) return text => {
-          const result = object[key](text);
+        // The SDK delivers window/logMessage beacons through LogOutputChannel.info.
+        if (output && (key === 'append' || key === 'appendLine' || key === 'info')) return (text, ...args) => {
+          const result = object[key](text, ...args);
           logs.push(String(text));
           operation(key, logs.length - 1);
           return result;
