@@ -719,7 +719,7 @@
       "package": "vscode-languageclient",
       "file": "lib/node/main.js",
       "originalSha256": "c18b182bdc48665165b77436c37d14edc9de651e5d9352ff8fda5cce31f5b430",
-      "correctedSha256": "cd312f9dec270849f640f81923ab56dd9b29c4b56ee1ebabf65ecac163f5a19b",
+      "correctedSha256": "3d3cae3efbc93916b86bc32420242f83bfa72af212db145b1f2cdc0552372736",
       "edits": [
         {
           "line": 145,
@@ -803,6 +803,15 @@
           ],
           "after": [
             "    async createMessageTransports(_encoding, token = node_1.CancellationToken.None) {\n"
+          ]
+        },
+        {
+          "line": 316,
+          "before": [],
+          "after": [
+            "            if (token.isCancellationRequested) {\n",
+            "                throw new node_1.ResponseError(node_1.ErrorCodes.ConnectionInactive, 'Client startup was cancelled.');\n",
+            "            }\n"
           ]
         },
         {

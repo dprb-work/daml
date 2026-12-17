@@ -154,7 +154,7 @@ by the esbuild bundle metadata and stages the canonical DAML license.
 The version-derived VSIX producer also carries this inventory and `BUILD.json`
 source provenance. Its checksum accompanies the original VSIX; release collection
 does not unpack and rebuild it.
-The language client now includes Unix process-tree cleanup in its bundled
+The language client includes Unix process-tree cleanup in its bundled
 `lib/node/processes.js` code. No separate shell script ships in the VSIX.
 
 [`prepare-client.mjs`](integrations/vscode/scripts/prepare-client.mjs) is the
@@ -223,8 +223,8 @@ no age exception is needed. Release-side dependency inspection found that VSCE 4
 and 4.1.1-0 still declare the affected range. This is a bounded local dependency
 override, not upstream endorsement or an advisory suppression. The inspected
 VSCE calls use retained named minimatch APIs through CommonJS, and the release
-build uses Node 24.22.3, above minimatch 11's Node 22 minimum. The installed
-language client's minimatch 5 dependency is outside this override.
+build uses Node 24.22.3. The language client requests `minimatch` `^11.0.9`
+directly. Both resolve to 11.0.10, which supports Node 20 or 22 and later.
 Real VSIX packaging, installed Electron-host behavior and a fresh complete Trivy
 scan must establish compatibility and remediation before release acceptance;
 the override alone is not passing evidence.
