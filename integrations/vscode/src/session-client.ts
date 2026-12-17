@@ -67,7 +67,7 @@ export class SessionLanguageClient extends LanguageClient {
   }
 
   override handleFailedRequest<T>(type: MessageSignature, token: CancellationToken | undefined,
-      error: unknown, defaultValue: T, showNotification?: boolean): T {
+      error: unknown, defaultValue: T, showNotification?: boolean, throwOnCancel?: boolean): T {
     // These local connection outcomes are not successful empty language results.
     // In particular, the SDK otherwise consumes both as a provider's null value.
     if (error instanceof ResponseError && error.code === ErrorCodes.ConnectionInactive) throw error;
@@ -79,7 +79,7 @@ export class SessionLanguageClient extends LanguageClient {
       inactive.cause = error;
       throw inactive;
     }
-    return super.handleFailedRequest(type, token, error, defaultValue, showNotification);
+    return super.handleFailedRequest(type, token, error, defaultValue, showNotification, throwOnCancel);
   }
 
   protected override async createMessageTransports(encoding: string, cancellationToken?: CancellationToken): Promise<MessageTransports> {

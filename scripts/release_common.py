@@ -395,7 +395,6 @@ def inspect_payload(
                     "extension.vsixmanifest",
                     prefix + "package.json",
                     prefix + "dist/extension.js",
-                    prefix + "dist/terminateProcess.sh",
                 }
                 <= files,
                 "VSIX lacks installable extension payload",
