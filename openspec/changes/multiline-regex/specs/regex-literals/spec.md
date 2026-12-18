@@ -15,7 +15,7 @@ The shared string module SHALL own quoted payload boundaries and multiline layou
 
 ### Requirement: Existing single-line Regex remains raw
 
-Native `!Regex "..."` SHALL retain its current raw, single-line meaning. Backslashes SHALL pass unchanged to the Regex engine, including doubled backslashes; JSON escape decoding SHALL NOT apply. The existing quote boundary, unsupported controls/BOM/newline behavior, original error spans and payload-only scalar-size boundary SHALL remain compatible. Regex SHALL remain valid only in native `String.pattern`, not become an instance-data intrinsic.
+In native single-line `!Regex "..."`, a double quote following an odd number of consecutive backslashes SHALL belong to the pattern. Otherwise the quote SHALL close the payload. Backslashes SHALL pass unchanged to the Regex engine, including doubled backslashes; JSON escape decoding SHALL NOT apply. Unsupported controls/BOM/newline behavior, original error spans and the payload-only scalar-size boundary SHALL remain compatible. Regex SHALL remain valid only in native `String.pattern`, not become an instance-data intrinsic.
 
 #### Scenario: Backslashes retain their pattern meaning
 - **WHEN** native single-line patterns contain `\d`, `\p{Greek}` or doubled backslashes

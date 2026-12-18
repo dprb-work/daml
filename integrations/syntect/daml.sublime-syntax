@@ -107,7 +107,7 @@ contexts:
 
   raw-regex-double:
     - meta_content_scope: string.regexp.daml
-    # A quote closes a raw pattern even immediately after a backslash.
+    - match: '\\[\\"]'
     - match: '"'
       scope: punctuation.definition.string.end.daml
       pop: true
