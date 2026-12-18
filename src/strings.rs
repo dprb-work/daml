@@ -117,6 +117,13 @@ fn scan_ordinary(
                     end,
                 ));
             }
+            // Skip pairs for quote parity without decoding the source span.
+            b'\\'
+                if text == QuotedText::RawRegex
+                    && matches!(bytes.get(i + 1), Some(b'\\' | b'"')) =>
+            {
+                i += 2;
+            }
             b'\r' | b'\n' if text == QuotedText::RawRegex => {
                 return Err(ParseError::new(ErrorKind::InvalidString, i, i + 1));
             }

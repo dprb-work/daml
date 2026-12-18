@@ -314,7 +314,7 @@ fn ordinary_triples_preserve_opaque_bodies_escaped_delimiters_and_context_exit()
 }
 
 #[test]
-fn raw_regex_single_line_has_no_daml_escapes_and_quote_closes_after_backslash() {
+fn raw_regex_single_line_uses_quote_parity_without_daml_escapes() {
     let set = syntax_set();
     let source = "!String {pattern: !Regex \"\\d+\\\\x# !Tag key: | &\" # trailing\n}\n";
     let trace = observe(&set, source, None);
@@ -327,10 +327,12 @@ fn raw_regex_single_line_has_no_daml_escapes_and_quote_closes_after_backslash() 
         &[ESCAPE, COMMENT, TYPE, PROPERTY, OPERATOR],
     );
     assert_role(source, &trace, "# trailing", COMMENT, &[REGEX]);
-    let raw_quote = "!Regex \"a\\\" # outside\n";
-    let trace = observe(&set, raw_quote, None);
-    assert_role(raw_quote, &trace, "a\\", REGEX, &[ESCAPE]);
-    assert_role(raw_quote, &trace, "# outside", COMMENT, &[REGEX]);
+    for body in [r#"a\" # inside\\"#, r#"a\\\" # inside\\\\"#] {
+        let source = format!("!Regex \"{body}\" # outside\n");
+        let trace = observe(&set, &source, None);
+        assert_role(&source, &trace, body, REGEX, &[ESCAPE, COMMENT]);
+        assert_role(&source, &trace, "# outside", COMMENT, &[REGEX]);
+    }
 }
 
 #[test]

@@ -208,8 +208,13 @@ Regex accepts ordinary double quotes and both triple forms. Pattern backslashes
 remain raw in every form: `\d` reaches the Rust Regex engine unchanged, and `\\`
 is not collapsed by DAML. Ordinary single quotes remain unsupported.
 
-The single-line form ends at the next double quote, even after a backslash.
-Use `\x22` to match a quote in that form. Triple forms use the
+In a single-line pattern, a double quote after an odd number of consecutive
+backslashes belongs to the pattern. Otherwise it closes the literal.
+For example, `!Regex "a\"b"` matches `a"b`, and `!Regex "a\\"` matches `a\`.
+In `!Regex "a\"` the last quote is part of the pattern, so the closing quote
+is missing.
+
+Triple forms use the
 [shared boundaries and layout](#triple-string-boundaries): `"""` dedents literal
 lines, while `'''` folds nonblank lines into one space-separated pattern.
 Line endings normalize to LF. Regex does not perform DAML string escape decoding

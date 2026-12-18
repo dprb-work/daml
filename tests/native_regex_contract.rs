@@ -137,10 +137,45 @@ fn delimiter_parity_is_lexical_and_does_not_consume_raw_slashes() {
 }
 
 #[test]
+fn single_line_quote_parity_agrees_with_data_and_preserves_raw_patterns() {
+    let options = FormatOptions::default();
+    for (literal, decoded, rejected) in [
+        (r#""a\\""#, r"a\", "a"),
+        (r#""a\\\\""#, r"a\\", r"a\"),
+        (r#""a\"b""#, r#"a"b"#, "ab"),
+        (r#""a\\\"b""#, r#"a\"b"#, r#"a"b"#),
+    ] {
+        let source = string_pattern(literal);
+        let data = parse(&source).unwrap();
+        let pattern = data.get(data.root(), "pattern").unwrap();
+        assert_eq!(data.tag(pattern), Some("Regex"));
+        assert_eq!(data.string(pattern), Some(decoded));
+
+        let definition = parse_definition(&source).unwrap();
+        let output = format_definition(&definition, options).unwrap();
+        assert!(output.contains(literal), "raw spelling lost: {output}");
+        let reparsed = parse_definition(&output).unwrap();
+        assert_eq!(format_definition(&reparsed, options).unwrap(), output);
+        for text in [&source, &output] {
+            check_matches(text, &[(decoded, true), (rejected, false)]);
+        }
+    }
+}
+
+#[test]
+fn escaped_final_quote_leaves_single_line_regex_unterminated() {
+    let source = r#"!Regex "a\""#;
+    let error = parse_definition(source).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::UnterminatedString);
+    assert_eq!(&source[error.span.start..error.span.end], source);
+    assert_eq!(parse(source).unwrap_err().kind, error.kind);
+}
+
+#[test]
 fn raw_single_line_admission_and_payload_only_budget_are_unchanged() {
     // Keep both caps >= the five-byte constructor name, so the boundary
     // discriminates payload admission rather than identifier admission.
-    for payload in ["abcdef", "ééé", "\\d+abc", "\\\\abcd"] {
+    for payload in ["abcdef", "ééé", "\\d+abc", "\\\\abcd", r#"ab\"cd"#] {
         let source = format!("!Regex \"{payload}\"");
         let limits = Limits {
             max_scalar_bytes: payload.len(),
@@ -158,8 +193,6 @@ fn raw_single_line_admission_and_payload_only_budget_are_unchanged() {
         assert_eq!(error.kind, ErrorKind::LimitExceeded);
         assert!(source.get(error.span.start..error.span.end).is_some());
     }
-    // A quote is not escapable in legacy raw single-line Regex syntax.
-    assert!(parse_definition("!Regex \"a\\\"b\"").is_err());
     for payload in ["a\nb", "a\rb", "a\0b", "a\tb", "a\u{7f}b", "a\u{feff}b"] {
         assert!(parse_definition(format!("!Regex \"{payload}\"")).is_err());
     }

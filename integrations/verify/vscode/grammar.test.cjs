@@ -86,10 +86,18 @@ async function main() {
     }
   }
 
-  // Native raw single quotes terminate at a quote regardless of backslashes.
-  const rawQuote = String.raw`!Regex "a\" # outside`;
-  has(scopesAt(rawQuote, rawQuote.indexOf('#'), vscodeTextmate.INITIAL), 'comment.line.number-sign.daml');
-  lacks(scopesAt(rawQuote, rawQuote.indexOf('#'), vscodeTextmate.INITIAL), 'string.regexp.daml');
+  for (const body of [String.raw`a\" # inside\\`, String.raw`a\\\" # inside\\\\`]) {
+    const line = `!Regex "${body}" # outside`;
+    for (const offset of [line.indexOf('\\'), line.indexOf('#')]) {
+      const scopes = scopesAt(line, offset, vscodeTextmate.INITIAL);
+      has(scopes, 'string.regexp.daml');
+      lacks(scopes, 'constant.character.escape.daml');
+      lacks(scopes, 'comment.line.number-sign.daml');
+    }
+    const outside = scopesAt(line, line.lastIndexOf('#'), vscodeTextmate.INITIAL);
+    has(outside, 'comment.line.number-sign.daml');
+    lacks(outside, 'string.regexp.daml');
+  }
 
   // Constructor dispatch is horizontal only; the next line is an ordinary
   // triple string and retains ordinary escape highlighting.
