@@ -1,18 +1,18 @@
 // A transparent stdio observer around the real native server. It deliberately
 // withholds one context response, not its request, to expose lifecycle barriers.
-const { spawn } = require('node:child_process');
-const { appendFileSync, writeFileSync } = require('node:fs');
-const record = event => appendFileSync(process.env.DAML_LSP_STATUS_FILE,
+import { spawn } from 'node:child_process';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { frames, type LspMessage } from './lsp-frames.js';
+const record = (event: { event: string; [key: string]: unknown }) => appendFileSync(process.env.DAML_LSP_STATUS_FILE!,
   `${JSON.stringify({ session: process.pid, ...event })}\n`);
 const linger = process.env.DAML_LSP_PROXY_LINGER === '1';
 record({ event: 'wrapper-start', pid: process.pid, execPath: process.execPath, linger });
-if (linger) writeFileSync(process.env.DAML_LSP_WRAPPER_PID_FILE, String(process.pid));
-const child = spawn(process.env.DAML_SERVER_REAL_PATH, process.argv.slice(2), { stdio: ['pipe', 'pipe', 'inherit'] });
+if (linger) writeFileSync(process.env.DAML_LSP_WRAPPER_PID_FILE!, String(process.pid));
+const child = spawn(process.env.DAML_SERVER_REAL_PATH!, process.argv.slice(2), { stdio: ['pipe', 'pipe', 'inherit'] });
 record({ event: 'child-spawn', pid: child.pid ?? null, execPath: process.env.DAML_SERVER_REAL_PATH });
-if (linger && child.pid !== undefined) writeFileSync(process.env.DAML_LSP_CHILD_PID_FILE, String(child.pid));
-let withheldId;
-let shutdownId;
-const frames = require('./lsp-frames.cjs');
+if (linger && child.pid !== undefined) writeFileSync(process.env.DAML_LSP_CHILD_PID_FILE!, String(child.pid));
+let withheldId: LspMessage['id'];
+let shutdownId: LspMessage['id'];
 process.stdin.on('data', frames((message, frame) => {
   // Capture before forwarding: a tolerant server cannot hide bad client order.
   record({ event: 'outbound', message });
@@ -36,11 +36,11 @@ child.stdout.on('data', frames((message, frame) => {
   process.stdout.write(frame);
 }));
 // Exit may race a final input chunk; preserve capture without crashing on EPIPE.
-child.stdin.on('error', error => {
+child.stdin.on('error', (error: NodeJS.ErrnoException) => {
   record({ event: 'child-stdin-error', code: error.code });
   if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED') throw error;
 });
-child.once('error', error => {
+child.once('error', (error: NodeJS.ErrnoException) => {
   record({ event: 'spawn-error', code: error.code ?? null, message: error.message });
   process.exit(1);
 });

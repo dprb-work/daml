@@ -1,18 +1,18 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { rm } from 'node:fs/promises';
+import { commonJsScratch } from './commonjs.js';
+import { join } from 'node:path';
+import { driver, extension, suites } from './paths.js';
 import { createRequire } from 'node:module';
 import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
-import { vscodeSandboxArgs } from './sandbox.mjs';
-const here = dirname(fileURLToPath(import.meta.url));
-const dependencyRequire = createRequire(join(here, '../../vscode/package.json'));
-const { build } = dependencyRequire('esbuild');
-const scratch = await mkdtemp(join(tmpdir(), 'daml-sdk-consumer-'));
+import type * as esbuild from '../../../vscode/node_modules/esbuild/lib/main.js';
+import { vscodeSandboxArgs } from './sandbox.js';
+const dependencyRequire = createRequire(join(extension, 'package.json'));
+const { build }: typeof esbuild = dependencyRequire('esbuild');
+const scratch = await commonJsScratch('daml-sdk-consumer-');
 try {
-  const compiled = join(scratch, 'session-client.cjs');
+  const compiled = join(scratch, 'session-client.js');
   await build({
-    entryPoints: [join(here, '../../vscode/src/session-client.ts')], outfile: compiled,
+    entryPoints: [join(extension, 'src/session-client.ts')], outfile: compiled,
     bundle: true, platform: 'node', format: 'cjs', external: ['vscode'],
     plugins: [{ name: 'real-installed-dependencies', setup(builder) {
       builder.onResolve({ filter: /^[^./]/ }, args => ({
@@ -22,8 +22,8 @@ try {
   });
   const executable = process.env.DAML_VSCODE_EXECUTABLE ?? await downloadAndUnzipVSCode('1.105.1');
   await runTests({
-    vscodeExecutablePath: executable, extensionDevelopmentPath: join(here, 'driver'),
-    extensionTestsPath: join(here, 'consumer.test.cjs'),
+    vscodeExecutablePath: executable, extensionDevelopmentPath: driver,
+    extensionTestsPath: join(suites, 'consumer.test.js'),
     extensionTestsEnv: { ...process.env, DAML_SESSION_CLIENT_MODULE: compiled, DAML_CONSUMER_SCRATCH: scratch },
     launchArgs: ['--user-data-dir', join(scratch, 'user'), '--extensions-dir', join(scratch, 'extensions'),
       '--disable-workspace-trust', ...await vscodeSandboxArgs(executable)],

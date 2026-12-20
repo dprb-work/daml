@@ -1,14 +1,14 @@
-const { spawn } = require('node:child_process');
-const { appendFileSync, readFileSync, watch } = require('node:fs');
-const frames = require('./lsp-frames.cjs');
+import { spawn } from 'node:child_process';
+import { appendFileSync, readFileSync, watch } from 'node:fs';
+import { frames, type LspMessage } from './lsp-frames.js';
 const scenario = process.env.DAML_VSCODE_SCENARIO;
-const record = event => appendFileSync(process.env.DAML_LSP_STATUS_FILE,
+const record = (event: { event: string; [key: string]: unknown }) => appendFileSync(process.env.DAML_LSP_STATUS_FILE!,
   `${JSON.stringify({ session: process.pid, time: Date.now(), ...event })}\n`);
 record({ event: 'wrapper-start', pid: process.pid, executable: process.argv[1] });
-const child = spawn(process.env.DAML_LSP_PATH, process.argv.slice(2), { stdio: ['pipe', 'pipe', 'inherit'] });
+const child = spawn(process.env.DAML_LSP_PATH!, process.argv.slice(2), { stdio: ['pipe', 'pipe', 'inherit'] });
 record({ event: 'child-spawn', pid: child.pid });
-let initializeId;
-let failedShutdownId;
+let initializeId: LspMessage['id'];
+let failedShutdownId: LspMessage['id'];
 process.stdin.on('data', frames((message, frame) => {
   record({ event: 'outbound', message });
   if (message.method === 'initialize') initializeId = message.id;
@@ -36,7 +36,7 @@ child.stdout.on('data', frames((message, frame) => {
   }
   process.stdout.write(frame);
 }));
-child.stdin.on('error', error => {
+child.stdin.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED') throw error;
 });
 child.once('error', error => { record({ event: 'spawn-error', message: error.message }); process.exit(1); });
@@ -44,7 +44,7 @@ child.once('exit', (code, signal) => { record({ event: 'child-exit', code, signa
 if (scenario === 'crash-lineage') {
   // A control file targets one initialized real process, never a timer racing
   // bootstrap. Every replacement uses the same configured executable path.
-  const control = process.env.DAML_LSP_CRASH_CONTROL;
+  const control = process.env.DAML_LSP_CRASH_CONTROL!;
   watch(control, () => {
     const target = Number(readFileSync(control, 'utf8'));
     if (target === process.pid) {

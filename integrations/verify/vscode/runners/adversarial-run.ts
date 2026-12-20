@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { commonJsScratch, proxyScript } from './commonjs.js';
+import { driver, suites } from './paths.js';
+import type { ProxyEvent } from '../lsp-frames.js';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
-import { vscodeSandboxArgs } from './sandbox.mjs';
+import { vscodeSandboxArgs } from './sandbox.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const vsix = process.env.DAML_VSIX_PATH;
 const lsp = process.env.DAML_LSP_PATH;
 assert.ok(vsix && isAbsolute(vsix), 'Set absolute DAML_VSIX_PATH');
@@ -21,12 +21,12 @@ const scenarios = selected ? [selected] : supported;
 assert.ok(scenarios.every(scenario => supported.includes(scenario)));
 const executable = process.env.DAML_VSCODE_EXECUTABLE ?? await downloadAndUnzipVSCode('1.105.1');
 const noSandbox = await vscodeSandboxArgs(executable);
-const scratch = await mkdtemp(join(tmpdir(), 'daml-adversarial-lifecycle-'));
+const scratch = await commonJsScratch('daml-adversarial-lifecycle-');
 const extensions = join(scratch, 'extensions');
-const statuses = [];
-async function events(file) {
+const statuses: Array<{ scenario: string; file: string; wrapper: string; alternate: string; finalWrapper: string }> = [];
+async function events(file: string): Promise<ProxyEvent[]> {
   try { return (await readFile(file, 'utf8')).split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)); }
-  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
 }
 try {
   await mkdir(extensions);
@@ -42,16 +42,15 @@ try {
     const user = join(root, 'user');
     const status = join(root, 'protocol.jsonl');
     const control = join(root, 'crash-control');
-    const wrapper = join(root, 'server-wrapper.cjs');
-    const alternate = join(root, 'alternate-wrapper.cjs');
-    const finalWrapper = join(root, 'final-wrapper.cjs');
+    const wrapper = join(root, 'server-wrapper.js');
+    const alternate = join(root, 'alternate-wrapper.js');
+    const finalWrapper = join(root, 'final-wrapper.js');
     statuses.push({ scenario, file: status, wrapper, alternate, finalWrapper });
     await mkdir(workspace, { recursive: true });
     await mkdir(join(user, 'User'), { recursive: true });
     await writeFile(status, '');
     await writeFile(control, '0');
-    // VS Code may resolve a shell PATH without Node; use the harness runtime.
-    const launch = withhold => `#!${process.execPath}\nprocess.env.DAML_LSP_WITHHOLD_INITIALIZE = ${JSON.stringify(withhold ? '1' : '0')};\nrequire(${JSON.stringify(join(here, 'adversarial-proxy.cjs'))});\n`;
+    const launch = (withhold: boolean) => proxyScript('adversarial-proxy.js', 'DAML_LSP_WITHHOLD_INITIALIZE', withhold ? '1' : '0');
     await writeFile(wrapper, launch(scenario.startsWith('startup-')));
     await writeFile(alternate, launch(scenario === 'startup-coalescing'));
     await writeFile(finalWrapper, launch(false));
@@ -65,8 +64,8 @@ try {
     try {
       await runTests({
         vscodeExecutablePath: executable,
-        extensionDevelopmentPath: join(here, 'driver'),
-        extensionTestsPath: join(here, 'adversarial.test.cjs'),
+        extensionDevelopmentPath: driver,
+        extensionTestsPath: join(suites, 'adversarial.test.js'),
         extensionTestsEnv: {
           ...process.env, DAML_VSCODE_SCENARIO: scenario, DAML_LSP_STATUS_FILE: status,
           DAML_LSP_CRASH_CONTROL: control, DAML_LSP_ALTERNATE_PATH: alternate,
@@ -84,16 +83,16 @@ try {
     for (const status of statuses) {
       for (const event of await events(status.file)) {
         if (event.event !== 'wrapper-start' && event.event !== 'child-spawn') continue;
-        const pid = event.pid;
+        const pid = event.pid!;
         if (!Number.isSafeInteger(pid) || pid < 2) continue;
         let command;
         try { command = await readFile(`/proc/${pid}/cmdline`, 'utf8'); }
-        catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
         const owned = event.event === 'child-spawn' ? command.includes(lsp)
           : command.includes(status.wrapper) || command.includes(status.alternate) || command.includes(status.finalWrapper);
         if (!owned) continue;
         try { process.kill(pid, 'SIGKILL'); }
-        catch (error) { if (error.code !== 'ESRCH') throw error; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
       }
     }
   } finally { await rm(scratch, { recursive: true, force: true }); }

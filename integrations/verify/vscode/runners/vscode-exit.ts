@@ -1,10 +1,13 @@
+import type { ChildProcessByStdio } from 'node:child_process';
+import type { Readable } from 'node:stream';
+
 const STDERR_TAIL_CHARACTERS = 65_536;
 
 // Forward stderr unchanged and retain Chromium FATAL lines for the failure summary.
-export function untrustedVscodeExit(child) {
+export function untrustedVscodeExit(child: ChildProcessByStdio<null, null, Readable>): Promise<number> {
   let stderr = '';
   child.stderr.setEncoding('utf8');
-  child.stderr.on('data', chunk => {
+  child.stderr.on('data', (chunk: string) => {
     process.stderr.write(chunk);
     stderr = (stderr + chunk).slice(-STDERR_TAIL_CHARACTERS);
   });

@@ -2,19 +2,18 @@ import { spawnSync } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, join } from 'node:path';
+import { driver, repo, suites } from './paths.js';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
-import { vscodeSandboxArgs } from './sandbox.mjs';
+import { vscodeSandboxArgs } from './sandbox.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const repo = resolve(here, '../../..');
 const vsix = process.env.DAML_VSIX_PATH;
 if (!vsix || !isAbsolute(vsix)) throw new Error('Set DAML_VSIX_PATH to the absolute path of the packaged VSIX.');
 const lsp = process.env.DAML_LSP_PATH;
 if (!lsp || !isAbsolute(lsp)) throw new Error('Set DAML_LSP_PATH to the absolute path of the source-built daml-lsp.');
 await access(lsp, constants.X_OK);
-await readFile(vsix); // Main builds the source VSIX; this runner never installs into the host profile.
+// Main builds the source VSIX; this runner never installs into the host profile.
+await readFile(vsix);
 const executable = await downloadAndUnzipVSCode('1.105.1');
 const noSandbox = await vscodeSandboxArgs(executable);
 const scratch = await mkdtemp(join(tmpdir(), 'daml-semantic-editor-'));
@@ -33,7 +32,7 @@ try {
   for (const [name, prefix, chained] of [
     ['file-retarget', 'DirectRetarget', false],
     ['file-retarget-chain', 'ChainedRetarget', true],
-  ]) {
+  ] as const) {
     const bundle = join(fixture, 'providers');
     const stringName = `${prefix}StringDef.daml`;
     const intName = `${prefix}IntDef.daml`;
@@ -69,8 +68,8 @@ try {
   // language client/server. The existing lifecycle verifier separately checks reaping.
   await runTests({
     vscodeExecutablePath: executable,
-    extensionDevelopmentPath: join(here, 'driver'),
-    extensionTestsPath: join(here, 'semantic.test.cjs'),
+    extensionDevelopmentPath: driver,
+    extensionTestsPath: join(suites, 'semantic.test.js'),
     extensionTestsEnv: testEnv,
     launchArgs: [
       join(fixture, 'workspace'), '--user-data-dir', userData, '--extensions-dir', extensions,
@@ -81,14 +80,15 @@ try {
   runSucceeded = true;
 } finally {
   if (!runSucceeded) {
-    const logs = [];
-    async function visitLogs(directory, depth) {
+    const logs: Array<{ path: string; error: string } | { path: string; omittedCharacters: number; text: string }> = [];
+    async function visitLogs(directory: string, depth: number) {
       if (depth > 8 || logs.length >= 20) return;
       let entries;
       try {
         entries = await readdir(directory, { withFileTypes: true });
       } catch (error) {
-        if (error.code !== 'ENOENT') logs.push({ path: directory, error: error.message });
+        const cause = error as NodeJS.ErrnoException;
+        if (cause.code !== 'ENOENT') logs.push({ path: directory, error: cause.message });
         return;
       }
       for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
@@ -106,7 +106,7 @@ try {
             const limit = verifyTrace && traceLog ? 262_144 : 65_536;
             logs.push({ path, omittedCharacters: Math.max(0, text.length - limit), text: text.slice(-limit) });
           } catch (error) {
-            logs.push({ path, error: error.message });
+            logs.push({ path, error: (error as Error).message });
           }
         }
         if (logs.length >= 20) break;

@@ -24,7 +24,12 @@ For the focused sub-suite commands below, prepare a retained VSIX with the
 `DAML_VSIX_PATH` values matching that source build. Those diagnostic commands
 do not replace the routed pre-push gate.
 
-`vscode/sandbox.mjs` chooses the Chromium sandbox argument for each direct VS
+The npm commands compile the verifier before running it. The Node runners in
+`vscode/runners/` run as ES modules. Electron loads the compiled CommonJS
+driver, support modules and `tests/vscode/` suites from `dist/`. Run
+`npm run test:vscode:visual` separately for the interactive diagnostic.
+
+`vscode/runners/sandbox.ts` chooses the Chromium sandbox argument for each direct VS
 Code launch and installer command. It adds `--no-sandbox` when
 `DAML_VSCODE_NO_SANDBOX=1` is set on any platform. On Linux, it also adds
 `--no-sandbox` when `/proc/sys/kernel/apparmor_restrict_unprivileged_userns`

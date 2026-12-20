@@ -1,20 +1,20 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { rm } from 'node:fs/promises';
+import { commonJsScratch } from './commonjs.js';
+import { join } from 'node:path';
+import { extension, suites } from './paths.js';
 import { createRequire } from 'node:module';
+import type * as esbuild from '../../../vscode/node_modules/esbuild/lib/main.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const dependencyRequire = createRequire(join(here, '../../vscode/package.json'));
-const { build } = dependencyRequire('esbuild');
-const scratch = await mkdtemp(join(tmpdir(), 'daml-writer-lifecycle-'));
+const dependencyRequire = createRequire(join(extension, 'package.json'));
+const { build }: typeof esbuild = dependencyRequire('esbuild');
+const scratch = await commonJsScratch('daml-writer-lifecycle-');
 try {
-  const compiled = join(scratch, 'session-writer.cjs');
+  const compiled = join(scratch, 'session-writer.js');
   // Compile the actual production owner. Before this new owner exists, a
   // missing-module setup failure is not behavioral red.
   await build({
-    entryPoints: [join(here, '../../vscode/src/session-writer.ts')],
+    entryPoints: [join(extension, 'src/session-writer.ts')],
     outfile: compiled, bundle: true, platform: 'node', format: 'cjs',
     // Share the installed dependency instances with the protocol test peer;
     // bundling duplicate ResponseError classes would create a false boundary.
@@ -27,7 +27,7 @@ try {
       },
     }],
   });
-  const result = spawnSync(process.execPath, ['--test', join(here, 'writer.test.cjs')], {
+  const result = spawnSync(process.execPath, ['--test', join(suites, 'writer.test.js')], {
     stdio: 'inherit', env: { ...process.env, DAML_WRITER_MODULE: compiled },
   });
   if (result.error) throw result.error;

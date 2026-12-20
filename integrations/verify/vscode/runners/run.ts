@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmod, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { commonJsScratch, proxyScript } from './commonjs.js';
 import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { driver, suites } from './paths.js';
+import type { LspMessage, ProxyEvent } from '../lsp-frames.js';
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
-import { vscodeSandboxArgs } from './sandbox.mjs';
-import { untrustedVscodeExit } from './vscode-exit.mjs';
+import { vscodeSandboxArgs } from './sandbox.js';
+import { untrustedVscodeExit } from './vscode-exit.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
+type LifecycleEvent = ProxyEvent & (
+  | { event: 'outbound' | 'shutdown-response'; message: LspMessage }
+  | { event: 'wrapper-start' | 'child-spawn' | 'context-request' | 'context-response-withheld'
+      | 'child-stdin-error' | 'spawn-error' | 'child-exit'; message?: string }
+);
+
 const vsix = process.env.DAML_VSIX_PATH;
 if (!vsix || !isAbsolute(vsix)) throw new Error('Set DAML_VSIX_PATH to the absolute path of the packaged VSIX.');
 const lsp = process.env.DAML_LSP_PATH;
 if (!lsp || !lsp.startsWith('/')) throw new Error('Set DAML_LSP_PATH to the absolute path of the released daml-lsp executable.');
 await readFile(vsix);
 const executable = await downloadAndUnzipVSCode('1.105.1');
-const scratch = await mkdtemp(join(tmpdir(), 'daml-vscode-verify-'));
+const scratch = await commonJsScratch('daml-vscode-verify-');
 const extensions = join(scratch, 'extensions');
 const trustedWorkspace = join(scratch, 'trusted-workspace');
 const untrustedWorkspace = join(scratch, 'untrusted-workspace');
@@ -25,8 +31,8 @@ const installerUserData = join(scratch, 'installer-user-data');
 const workspaceOverride = join(scratch, 'workspace-server-sentinel');
 const trustedLog = join(scratch, 'trusted-server-sentinel.log');
 const untrustedLog = join(scratch, 'untrusted-server-sentinel.log');
-const lifecycleWrapper = join(scratch, 'lifecycle-server-wrapper.cjs');
-const replacementWrapper = join(scratch, 'replacement-server-wrapper.cjs');
+const lifecycleWrapper = join(scratch, 'lifecycle-server-wrapper.js');
+const replacementWrapper = join(scratch, 'replacement-server-wrapper.js');
 const lifecycleWrapperPid = join(scratch, 'lifecycle-wrapper.pid');
 const lifecycleChildPid = join(scratch, 'lifecycle-server.pid');
 const lifecycleStatusFile = join(scratch, 'lifecycle-status.jsonl');
@@ -46,16 +52,8 @@ await writeFile(workspaceOverride, [
   '',
 ].join('\n'), 'utf8');
 await chmod(workspaceOverride, 0o755);
-const proxy = join(here, 'lifecycle-proxy.cjs');
-// VS Code may resolve a shell PATH without Node; use the harness runtime.
-await writeFile(lifecycleWrapper, `#!${process.execPath}
-process.env.DAML_LSP_PROXY_LINGER = '1';
-require(${JSON.stringify(proxy)});
-`, 'utf8');
-await writeFile(replacementWrapper, `#!${process.execPath}
-process.env.DAML_LSP_PROXY_LINGER = '0';
-require(${JSON.stringify(proxy)});
-`, 'utf8');
+await writeFile(lifecycleWrapper, proxyScript('lifecycle-proxy.js', 'DAML_LSP_PROXY_LINGER', '1'), 'utf8');
+await writeFile(replacementWrapper, proxyScript('lifecycle-proxy.js', 'DAML_LSP_PROXY_LINGER', '0'), 'utf8');
 await chmod(replacementWrapper, 0o755);
 await chmod(lifecycleWrapper, 0o755);
 await writeFile(join(trustedWorkspace, '.vscode', 'settings.json'), JSON.stringify({
@@ -71,12 +69,12 @@ await Promise.all([
     'security.workspace.trust.enabled': true,
   }, null, 2)),
 ]);
-async function killOwnedProcess(pidPath, expectedCommand) {
+async function killOwnedProcess(pidPath: string, expectedCommand: string) {
   let pid;
   try {
     pid = Number(await readFile(pidPath, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
   if (!Number.isSafeInteger(pid) || pid < 2) throw new Error(`Invalid process ID in ${pidPath}`);
@@ -84,21 +82,22 @@ async function killOwnedProcess(pidPath, expectedCommand) {
   try {
     commandLine = await readFile(`/proc/${pid}/cmdline`, 'utf8');
   } catch (error) {
-    if (error.code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
   if (!commandLine.includes(expectedCommand)) return;
   try {
     process.kill(pid, 'SIGKILL');
   } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
   }
 }
-async function pidFileState(path) {
+async function pidFileState(path: string) {
   try {
     return { path, value: (await readFile(path, 'utf8')).trim() };
   } catch (error) {
-    return { path, error: { code: error.code ?? null, message: error.message } };
+    const cause = error as NodeJS.ErrnoException;
+    return { path, error: { code: cause.code ?? null, message: cause.message } };
   }
 }
 
@@ -113,14 +112,13 @@ try {
   ], { encoding: 'utf8', env: testEnv });
   if (installed.status !== 0) throw new Error(`VS Code failed to install the VSIX (${installed.status}): ${installed.stderr}`);
 
-  const driver = join(here, 'driver');
-  const testPath = join(here, 'extension.test.cjs');
-  async function assertNoInvocation(logPath, scenario) {
+  const testPath = join(suites, 'extension.test.js');
+  async function assertNoInvocation(logPath: string, scenario: string) {
     try {
       await readFile(logPath);
       throw new Error(`The ${scenario} serverPath sentinel was invoked`);
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
   async function runTrusted() {
@@ -142,12 +140,12 @@ try {
       launchArgs: [trustedWorkspace, '--user-data-dir', trustedUserData, '--extensions-dir', extensions, '--disable-workspace-trust'],
     });
     await assertNoInvocation(trustedLog, 'trusted workspace override');
-    const events = (await readFile(lifecycleStatusFile, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    const events: LifecycleEvent[] = (await readFile(lifecycleStatusFile, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const sessions = events.filter(event => event.event === 'wrapper-start');
     assert.equal(sessions.length, 2, 'one original and one current replacement may start; deactivation must not reactivate');
     assert.ok(events.some(event => event.event === 'context-response-withheld'), 'the context operation must really be awaiting a missing response during replacement');
     for (const session of sessions) {
-      const messages = events.filter(event => event.session === session.session && event.event === 'outbound').map(event => event.message);
+      const messages = events.filter(event => event.session === session.session && event.event === 'outbound').map(event => event.message as LspMessage);
       const shutdown = messages.findIndex(message => message.method === 'shutdown');
       assert.ok(shutdown >= 0, `session ${session.session} must submit shutdown`);
       assert.equal(messages.filter(message => message.method === 'shutdown').length, 1);
@@ -157,8 +155,9 @@ try {
       const acknowledgment = stream.findIndex(event => event.event === 'shutdown-response');
       const exit = stream.findIndex(event => event.event === 'outbound' && event.message.method === 'exit');
       assert.ok(acknowledgment >= 0 && acknowledgment < exit, 'exit requires the shutdown acknowledgment');
-      assert.equal(stream[acknowledgment].message.id, messages[shutdown].id);
-      assert.equal(stream[acknowledgment].message.result, null);
+      const response = stream[acknowledgment].message as LspMessage;
+      assert.equal(response.id, messages[shutdown].id);
+      assert.equal(response.result, null);
     }
   }
   async function runUntrusted() {
@@ -180,23 +179,25 @@ try {
   runSucceeded = true;
 } finally {
   if (!runSucceeded) {
-    async function readEvents(path) {
+    async function readEvents(path: string) {
       try {
         const contents = await readFile(path, 'utf8');
         return { events: contents.split('\n').filter(Boolean).map(line => JSON.parse(line)) };
       } catch (error) {
-        return { events: [], error: { code: error.code ?? null, message: error.message } };
+        const cause = error as NodeJS.ErrnoException;
+        return { events: [], error: { code: cause.code ?? null, message: cause.message } };
       }
     }
-    async function readLaunchLogs(userData) {
-      const logs = [];
-      async function visit(directory, depth) {
+    async function readLaunchLogs(userData: string) {
+      const logs: Array<{ path: string; error: string } | { path: string; omittedCharacters: number; text: string }> = [];
+      async function visit(directory: string, depth: number) {
         if (depth > 8 || logs.length >= 20) return;
         let entries;
         try {
           entries = await readdir(directory, { withFileTypes: true });
         } catch (error) {
-          if (error.code !== 'ENOENT') logs.push({ path: directory, error: error.message });
+          const cause = error as NodeJS.ErrnoException;
+          if (cause.code !== 'ENOENT') logs.push({ path: directory, error: cause.message });
           return;
         }
         for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
@@ -208,7 +209,7 @@ try {
               const text = await readFile(path, 'utf8');
               logs.push({ path, omittedCharacters: Math.max(0, text.length - 65_536), text: text.slice(-65_536) });
             } catch (error) {
-              logs.push({ path, error: error.message });
+              logs.push({ path, error: (error as Error).message });
             }
           }
           if (logs.length >= 20) break;
@@ -243,21 +244,21 @@ try {
     // Replacement normally exits through deactivation. Clean up a failed run's
     // remaining proxy/native child by recorded, task-owned PIDs as well.
     try {
-      const events = (await readFile(lifecycleStatusFile, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+      const events: ProxyEvent[] = (await readFile(lifecycleStatusFile, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
       for (const event of events) {
         if (event.event !== 'wrapper-start' && event.event !== 'child-spawn') continue;
-        const pid = event.pid;
+        const pid = event.pid!;
         if (!Number.isSafeInteger(pid) || pid < 2) continue;
         let command;
         try { command = await readFile(`/proc/${pid}/cmdline`, 'utf8'); }
-        catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
         const expected = event.event === 'child-spawn' ? lsp : replacementWrapper;
         if (!command.includes(expected)) continue;
         try { process.kill(pid, 'SIGKILL'); }
-        catch (error) { if (error.code !== 'ESRCH') throw error; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
       }
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   } finally {
     await rm(scratch, { recursive: true, force: true });
