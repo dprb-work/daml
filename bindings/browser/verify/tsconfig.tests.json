@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "noEmitOnError": true,
+    "rootDir": ".",
+    "outDir": ".generated",
+    "types": ["node"],
+    "resolveJsonModule": true,
+    "paths": {
+      "/daml_browser.js": ["../dist/daml_browser.d.ts"],
+      "/*-checks.js": ["./tests/*-checks.ts"]
+    }
+  },
+  "files": [],
+  "include": ["tests/**/*.ts"]
+}

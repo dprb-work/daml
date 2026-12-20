@@ -5,5 +5,5 @@
   "private": true,
   "engines": { "vscode": "^1.91.0" },
   "activationEvents": ["*"],
-  "main": "./extension.cjs"
+  "main": "./extension.js"
 }
