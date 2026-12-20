@@ -1,18 +1,19 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Metafile } from 'esbuild';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const extensionDirectory = resolve(scriptDirectory, '..');
 const metadataPath = resolve(extensionDirectory, 'dist/meta.json');
-const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
-const packageDirectories = new Set();
+const metadata: Pick<Metafile, 'inputs'> = JSON.parse(await readFile(metadataPath, 'utf8'));
+const packageDirectories = new Set<string>();
 
 for (const input of Object.keys(metadata.inputs)) {
   let directory = resolve(extensionDirectory, input);
   while (directory !== dirname(directory)) {
     try {
-      const manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
+      const manifest: { name?: string; version?: string } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
       if (manifest.name && manifest.version && directory.split(sep).includes('node_modules')) {
         packageDirectories.add(directory);
         break;
@@ -25,8 +26,8 @@ for (const input of Object.keys(metadata.inputs)) {
 }
 
 const packages = [];
-for (const directory of [...packageDirectories].sort()) {
-  const manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
+for (const directory of [...packageDirectories].sort()) { // NOSONAR: typescript:S2871 - Locale-independent ordering keeps generated notices reproducible.
+  const manifest: { name: string; version: string } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
   const files = (await readdir(directory))
     .filter(file => /^(license|licence|copying|notice)(?:\.|$)/i.test(file))
     .sort();

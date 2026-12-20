@@ -157,7 +157,7 @@ does not unpack and rebuild it.
 The language client includes Unix process-tree cleanup in its bundled
 `lib/node/processes.js` code. No separate shell script ships in the VSIX.
 
-[`prepare-client.mjs`](integrations/vscode/scripts/prepare-client.mjs) is the
+[`prepare-client.ts`](integrations/vscode/scripts/prepare-client.ts) is the
 single correction owner after `npm ci --ignore-scripts`; build and typecheck
 invoke it explicitly. It accepts only the pinned versions and exact original or
 corrected bytes. Unknown local edits or dependency drift stop preparation.

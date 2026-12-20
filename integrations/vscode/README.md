@@ -16,7 +16,7 @@ Run this at the repository root, then set the machine's user setting below to th
 
 ## Build and install the VSIX
 
-From this directory, with Node.js and npm available:
+From this directory, with the repository's pinned Node.js and npm available:
 
 ```sh
 npm ci --ignore-scripts
@@ -77,6 +77,9 @@ VS Code 1.91 API baseline. The `Node16` module and resolution settings replace
 the legacy `node` resolver removed in
 [TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/).
 The extension remains CommonJS; esbuild still produces the shipped CJS bundle.
+The packaging scripts form a separate strict TypeScript project in `scripts/`.
+The pinned Node.js runs their erasable TypeScript directly in that directory's
+ES module scope; `npm run typecheck` checks both projects.
 Packaging does not publish to a marketplace.
 
 `npm run prepare:client` applies the reviewed, exact-version lifecycle

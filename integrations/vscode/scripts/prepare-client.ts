@@ -3,11 +3,23 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+type ClientCorrections = {
+  schemaVersion: number;
+  packages: Record<string, string>;
+  files: {
+    package: string;
+    file: string;
+    originalSha256: string;
+    correctedSha256: string;
+    edits: { line: number; before: string[]; after: string[] }[];
+  }[];
+};
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const manifest = JSON.parse(await readFile(join(root, 'patches/client-lifecycle.json'), 'utf8'));
+const manifest: ClientCorrections = JSON.parse(await readFile(join(root, 'patches/client-lifecycle.json'), 'utf8'));
 if (manifest.schemaVersion !== 1) throw new Error('Unsupported client correction manifest.');
 
-function sha256(content) {
+function sha256(content: string | Buffer) {
   return createHash('sha256').update(content).digest('hex');
 }
 
@@ -30,7 +42,7 @@ for (const file of manifest.files) {
   if (digest !== file.originalSha256) {
     throw new Error(`Client correction source drift: ${file.package}/${file.file} (${digest}). Restore npm ci --ignore-scripts; do not patch node_modules by hand.`);
   }
-  const lines = original.toString('utf8').match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const lines = original.toString('utf8').match(/[^\n]*\n|[^\n]+$/g) ?? []; // NOSONAR: typescript:S8786, typescript:S5850 - Exact source hashes admit only pinned bytes; alternatives preserve line endings and the final line.
   for (const edit of [...file.edits].reverse()) {
     const offset = edit.line - 1;
     if (lines.slice(offset, offset + edit.before.length).join('') !== edit.before.join('')) {
