@@ -303,11 +303,13 @@ pointers and semantic origin rather than an invented source span.
 ## Build from source
 
 From the repository root, select the browser package directory. Use the pinned
-Rust toolchain, Node.js 22 or newer, and `wasm-bindgen` 0.2.129:
+Rust toolchain, the repository's pinned Node.js, and `wasm-bindgen` 0.2.129:
 
 ```sh
 mkdir -p .scratch/tmp
 cd bindings/browser
+npm ci --ignore-scripts
+npm run typecheck
 rustup target add wasm32-unknown-unknown
 npm run build -- --dev  # local feedback only
 npm run build
@@ -315,6 +317,10 @@ npm run package
 ```
 
 Set `WASM_BINDGEN` or `CARGO` to explicit tool paths if needed. Builds honor `CARGO_TARGET_DIR`. Packaging additionally requires Python 3.11 or newer and `cargo-about` 0.9.2, reusing the repository's canonical license policy and notice template. No script installs tools, starts hosted CI, publishes to a registry, or changes the host's active installation.
+
+The producer scripts are a strict TypeScript project, run directly by the pinned
+Node.js. TypeScript and Node declarations are development-only dependencies;
+the browser runtime package does not include producer scripts or tooling.
 
 `BUILD.json` records the source commit, dirty flag, source fingerprint, target, profile, Cargo/generator versions, and output hashes. Packaging rejects stale producer inputs or modified generated outputs and includes hashes of the legal payload and this README. The package carries the canonical MIT `LICENSE`, `SOURCES.md`, and generated `THIRD-PARTY-NOTICES.txt`. A dirty local package is not a clean published release, even when its checksum is valid.
 

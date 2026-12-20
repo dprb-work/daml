@@ -179,7 +179,7 @@ graph. Exact Cargo requirements alone are not owner holds.
 
 The browser's `wasm-bindgen` crate stays held until its generator version and
 checksum in `.github/workflows/browser-heavy.yml` and the version check in
-`bindings/browser/scripts/build.mjs` move together. The `@types/vscode` ceiling
+`bindings/browser/scripts/build.ts` move together. The `@types/vscode` ceiling
 stays at 1.91.0 until the documented API baseline and `engines.vscode` move
 together. Update `@vscode/vsce` by hand with its exact npm override selectors
 and lockfile. Update both maturin requirements with the Python lockfile, wheel

@@ -24,7 +24,7 @@ updates:
         patterns: ["*"]
         update-types: [major]
     ignore:
-      # Update with the matching generator in build.mjs and browser-heavy.yml.
+      # Update with the matching generator in build.ts and browser-heavy.yml.
       - dependency-name: wasm-bindgen
         versions: ["*"]
   - package-ecosystem: npm

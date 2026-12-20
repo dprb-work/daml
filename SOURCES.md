@@ -196,7 +196,7 @@ included in the browser package.
 SDK tarballs carry the canonical MIT license and this inventory.
 `cargo-about` 0.9.2 generates the WASM Cargo graph's notices using the same
 `deny.toml` policy and plaintext template as native packaging.
-`bindings/browser/scripts/package.mjs` records legal-payload hashes alongside
+`bindings/browser/scripts/package.ts` records legal-payload hashes alongside
 the build source/output provenance. The [SDK guide](bindings/browser/README.md)
 owns exact values, resource admission, lifecycle, build, and package contracts.
 Registry publication and promotion to a versioned release are separate actions.
