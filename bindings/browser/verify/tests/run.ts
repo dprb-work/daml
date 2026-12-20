@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -96,8 +97,8 @@ await new Promise<void>((resolveListen, reject) => {
   server.once('error', reject);
   server.listen(0, '127.0.0.1', resolveListen);
 });
-const address = server.address();
-if (!address || typeof address === 'string') throw new Error('Expected a TCP listener.');
+// The numeric TCP listen above has completed, so this is not a pipe or a closed server.
+const address = server.address() as AddressInfo;
 const origin = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({
   headless: !args.has('--headed'),
