@@ -400,4 +400,3 @@ export async function run() {
   await closeReverting(document);
   await checkSymlinkDotContext(workspace, root);
 }
-
