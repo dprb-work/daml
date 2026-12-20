@@ -1,12 +1,26 @@
+import type * as Sdk from '/daml_browser.js';
+import type { DamlError, SemanticNode } from '/daml_browser.js';
+import type fixtureData from '../fixtures/native-parity.json';
+
+export type ParityFixture = typeof fixtureData;
+type DefaultOrigin = { pointer: string; resource: string };
+export type ModuleResult = {
+  canonicalSource: string;
+  defaultOrigin: DefaultOrigin;
+  recursiveCanonicalSource: string;
+  recursiveDefaultOrigin: DefaultOrigin;
+};
+
 // Consumer-generated JSON Schema modules must share native semantics, not a browser validator.
-export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
+export function runSchemaModuleChecks(sdk: typeof Sdk, fixture: ParityFixture, nativeResult: ModuleResult) {
   const ready = { defer() { return false; }, materialize() { return null; } };
-  const fail = (message) => { throw new Error(`schema module contract: ${message}`); };
-  const schemaError = (action) => {
+  function fail(message: string): never { throw new Error(`schema module contract: ${message}`); }
+  const schemaError = (action: () => Sdk.Schemas) => {
     try {
       const unexpected = action();
       unexpected?.free?.();
-    } catch (error) {
+    } catch (caught) {
+      const error = caught as DamlError;
       if (error.name !== 'DamlError' || error.category !== 'schema') {
         fail(`expected a schema DamlError, got ${error?.name}/${error?.category}`);
       }
@@ -14,7 +28,7 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
     }
     fail('invalid schema modules were admitted');
   };
-  const originalException = (input, sentinel) => {
+  const originalException = (input: string[], sentinel: unknown) => {
     let actual;
     try {
       const unexpected = sdk.Schemas.fromJsonModules(input);
@@ -35,10 +49,10 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
   try {
     const value = resolution.value();
     if (value.kind !== 'map') fail('generated object did not resolve to a map');
-    const fields = new Map(value.entries.map(({ key, value }) => [key, value]));
-    if (fields.get('label')?.value !== 'worker' ||
-        fields.get('attempts')?.value !== '2' ||
-        fields.get('limit')?.value !== '9007199254740993') {
+    const fields = new Map(value.entries.map(({ key, value }) => [key, 'value' in value ? value.value : undefined]));
+    if (fields.get('label') !== 'worker' ||
+        fields.get('attempts') !== '2' ||
+        fields.get('limit') !== '9007199254740993') {
       fail('registered resource defaults or exact large integer were lost');
     }
     if (schemas.write(value, 80) !== nativeResult.canonicalSource) {
@@ -56,7 +70,8 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
       try {
         const unexpected = schemas.resolve(invalid, fixture.schemaModuleExpected);
         unexpected.free();
-      } catch (error) {
+      } catch (caught) {
+        const error = caught as DamlError;
         if (error.name !== 'DamlError' || error.category !== 'resolve' || error.pointer !== '/attempts') {
           fail('registered resource constraint rejection lost its input path');
         }
@@ -69,11 +84,12 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
     const emptyDocument = sdk.parse('!app.RequiredContainers {}');
     const original = emptyDocument.value();
     const originalSnapshot = JSON.stringify(original);
-    const expectValidationError = (input, expected, pointer) => {
+    const expectValidationError = (input: SemanticNode, expected: string, pointer: string) => {
       let rejected = false;
       try {
         schemas.validateSemantic(input, expected);
-      } catch (error) {
+      } catch (caught) {
+        const error = caught as DamlError;
         if (error.name !== 'DamlError' || error.category !== 'resolve' || error.pointer !== pointer) {
           fail('constraint-only validation lost its category or instance pointer');
         }
@@ -86,6 +102,7 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
       const completed = schemas.resolveSemanticStaged(original, ready, 'app.RequiredContainers');
       try {
         const completedValue = completed.value();
+        if (completedValue.kind !== 'map') fail('expected completed containers in a map');
         const completedFields = completedValue.entries.map(({ key }) => key).sort().join(',');
         if (completedFields !== 'configs,items,mode') fail('resolution should still complete containers/defaults');
         schemas.validateSemantic(completedValue, 'app.RequiredContainers');
@@ -102,7 +119,7 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
       } finally {
         nestedDocument.free();
       }
-      const literal = {
+      const literal: SemanticNode = {
         kind: 'map',
         entries: [{ key: '$ref', value: { kind: 'string', value: 'literal-data-not-a-schema-reference' } }],
       };
@@ -115,7 +132,8 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
       try {
         const unexpected = schemas.resolveSemanticStaged(literal, ready, 'app.LiteralKeys');
         unexpected.free();
-      } catch (error) {
+      } catch (caught) {
+        const error = caught as DamlError;
         if (error.name !== 'DamlError' || error.category !== 'resolve') {
           fail('literal-key source representability failure changed category');
         }
@@ -130,7 +148,9 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
     schemas.free();
   }
   // Resolutions remain owned after the source and registry handles are released.
-  if (resolution.value().entries.find(({ key }) => key === 'attempts')?.value.value !== '2') {
+  const snapshot = resolution.value();
+  const attempts = snapshot.kind === 'map' && snapshot.entries.find(({ key }) => key === 'attempts')?.value;
+  if (!attempts || !('value' in attempts) || attempts.value !== '2') {
     fail('resolution became invalid after freeing its schema registry');
   }
   resolution.free();
@@ -143,7 +163,8 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
     let missingRejected = false;
     try {
       treeSchemas.validateSemantic(before, fixture.recursiveExpected);
-    } catch (error) {
+    } catch (caught) {
+      const error = caught as DamlError;
       if (error.category !== 'resolve' || error.kind !== 'SchemaViolation') {
         fail('recursive validation did not preserve missing-field rejection');
       }
@@ -156,20 +177,25 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
     if (treeSchemas.write(completed) !== nativeResult.recursiveCanonicalSource) {
       fail('recursive completion/source differs between native and browser');
     }
-    const next = completed.entries.find(({ key }) => key === 'next').value;
-    const copies = next.entries.find(({ key }) => key === 'copies').value;
-    if (copies.value !== '9007199254740993') fail('recursive default lost exact numeric data');
+    if (completed.kind !== 'map') fail('expected recursive map');
+    const next = completed.entries.find(({ key }) => key === 'next')!.value;
+    if (next.kind !== 'map') fail('expected recursive descendant map');
+    const copies = next.entries.find(({ key }) => key === 'copies')!.value;
+    if (!('value' in copies) || copies.value !== '9007199254740993') fail('recursive default lost exact numeric data');
     const origin = treeResolution.origins()['/next/copies'];
     if (origin.kind !== 'default' ||
         origin.resource !== nativeResult.recursiveDefaultOrigin.resource ||
         origin.pointer !== nativeResult.recursiveDefaultOrigin.pointer) {
       fail('recursive default provenance differs between native and browser');
     }
-    next.entries.find(({ key }) => key === 'value').value.value = '-1';
+    const child = next.entries.find(({ key }) => key === 'value')!.value;
+    if (!('value' in child)) fail('expected recursive descendant value');
+    child.value = '-1';
     let invalidRejected = false;
     try {
       treeSchemas.validateSemantic(completed, fixture.recursiveExpected);
-    } catch (error) {
+    } catch (caught) {
+      const error = caught as DamlError;
       if (error.category !== 'resolve' || error.kind !== 'SchemaViolation' || error.pointer !== '/next/value') {
         fail('recursive descendant failure lost its category/path');
       }
@@ -197,7 +223,8 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
   try {
     try {
       endlessResult = endless.resolve(empty, 'app.Endless');
-    } catch (error) {
+    } catch (caught) {
+      const error = caught as DamlError;
       if (error.category !== 'resolve' || error.kind !== 'LimitExceeded') {
         fail('unending recursive completion trapped instead of returning its limit error');
       }
@@ -215,6 +242,7 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
   schemaError(() => sdk.Schemas.fromJsonModules([
     ...fixture.schemaModuleSources, fixture.schemaModuleSources[1],
   ]));
+  // @ts-expect-error Non-string module at the JavaScript boundary.
   schemaError(() => sdk.Schemas.fromJsonModules([42]));
   schemaError(() => sdk.Schemas.fromJsonModules([
     '{"types":{"app.Text":{"schema":{"const":"' + '\ud800' + '"}}}}',
@@ -225,7 +253,7 @@ export function runSchemaModuleChecks(sdk, fixture, nativeResult) {
   schemaError(() => sdk.Schemas.fromJsonModules([padded, padded]));
 
   const indexSentinel = { boundary: 'module index getter' };
-  const indexThrows = [];
+  const indexThrows: string[] = [];
   Object.defineProperty(indexThrows, '0', { get() { throw indexSentinel; } });
   originalException(indexThrows, indexSentinel);
   const lengthSentinel = { boundary: 'module array length getter' };

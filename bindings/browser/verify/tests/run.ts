@@ -3,10 +3,36 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import type { DamlError, SemanticNode } from '/daml_browser.js';
+import type * as Sdk from '/daml_browser.js';
+import type { ModuleResult, ParityFixture, runSchemaModuleChecks } from './schema-module-checks.js';
+import type { runStagedChecks } from './staged-checks.js';
+import type { runReviewChecks } from './review-checks.js';
+import type { runTemporalChecks } from './temporal-checks.js';
+import type { runFinalReviewChecks } from './final-review-checks.js';
+
+declare global {
+  interface Window {
+    sdk: typeof Sdk;
+    runStagedChecks: typeof runStagedChecks;
+    runReviewChecks: typeof runReviewChecks;
+    runTemporalChecks: typeof runTemporalChecks;
+    runFinalReviewChecks: typeof runFinalReviewChecks;
+    runSchemaModuleChecks: typeof runSchemaModuleChecks;
+  }
+}
+
+type NativeResult = ModuleResult & {
+  taglessCanonicalSource: string;
+  rebaseCanonicalSource: string;
+  schemaModuleCanonicalSource: string;
+  schemaModuleDefaultOrigin: ModuleResult['defaultOrigin'];
+};
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+const verifier = resolve(here, '../..');
 const args = new Set(process.argv.slice(2));
-const option = (name, fallback) => {
+const option = <T extends string | null>(name: string, fallback: T): string | T => {
   const match = process.argv.slice(2).find((arg) => arg.startsWith(`${name}=`));
   return match ? match.slice(name.length + 1) : fallback;
 };
@@ -14,13 +40,13 @@ const executablePath = process.env.CHROMIUM_PATH ?? process.env.PLAYWRIGHT_CHROM
 if (!executablePath) {
   throw new Error('Set CHROMIUM_PATH to an installed Chromium executable; browser downloads are disabled.');
 }
-const dist = resolve(option('--dist', resolve(here, '../dist')));
-const fixture = JSON.parse(await readFile(resolve(here, 'fixtures/native-parity.json'), 'utf8'));
+const dist = resolve(option('--dist', resolve(verifier, '../dist')));
+const fixture: ParityFixture = JSON.parse(await readFile(resolve(verifier, 'fixtures/native-parity.json'), 'utf8'));
 const nativeResultPath = option('--native-result', null);
 if (!nativeResultPath) {
   throw new Error('Pass --native-result=<JSON output from the native-parity example> to run real native/browser parity.');
 }
-const nativeResult = JSON.parse(await readFile(resolve(nativeResultPath), 'utf8'));
+const nativeResult: NativeResult = JSON.parse(await readFile(resolve(nativeResultPath), 'utf8'));
 if (typeof nativeResult.canonicalSource !== 'string' ||
     typeof nativeResult.taglessCanonicalSource !== 'string' ||
     typeof nativeResult.rebaseCanonicalSource !== 'string' ||
@@ -35,18 +61,18 @@ if (typeof nativeResult.canonicalSource !== 'string' ||
   throw new Error('Native parity result must contain canonical sources and actual default-origin resource/pointer metadata.');
 }
 const html = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>DAML browser verifier</title><main id="result">Loading SDK</main>`;
-const contentTypes = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm' };
+const contentTypes: Record<string, string> = { '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm' };
 const server = createServer(async (request, response) => {
   try {
-    const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
+    const pathname = new URL(request.url!, 'http://127.0.0.1').pathname;
     if (pathname === '/') {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       response.end(html);
       return;
     }
-    const verifierModule = pathname === '/staged-checks.mjs' ||
-      pathname === '/review-checks.mjs' || pathname === '/final-review-checks.mjs' ||
-      pathname === '/schema-module-checks.mjs' || pathname === '/temporal-checks.mjs';
+    const verifierModule = pathname === '/staged-checks.js' ||
+      pathname === '/review-checks.js' || pathname === '/final-review-checks.js' ||
+      pathname === '/schema-module-checks.js' || pathname === '/temporal-checks.js';
     const file = verifierModule
       ? resolve(here, pathname.slice(1))
       : resolve(dist, `.${decodeURIComponent(pathname)}`);
@@ -66,11 +92,12 @@ const server = createServer(async (request, response) => {
   }
 });
 
-await new Promise((resolveListen, reject) => {
+await new Promise<void>((resolveListen, reject) => {
   server.once('error', reject);
   server.listen(0, '127.0.0.1', resolveListen);
 });
 const address = server.address();
+if (!address || typeof address === 'string') throw new Error('Expected a TCP listener.');
 const origin = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({
   headless: !args.has('--headed'),
@@ -83,8 +110,8 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext();
 let networkDisabled = false;
-const preloadExternalRequests = [];
-const postInitRequests = [];
+const preloadExternalRequests: string[] = [];
+const postInitRequests: string[] = [];
 await context.route('**/*', async (route) => {
   const url = new URL(route.request().url());
   if (!networkDisabled && url.origin === origin) {
@@ -95,31 +122,32 @@ await context.route('**/*', async (route) => {
   }
 });
 const page = await context.newPage();
-const pageErrors = [];
+const pageErrors: string[] = [];
 page.on('pageerror', (error) => pageErrors.push(error.message));
 
 try {
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async () => {
+    // Load in the real browser, not the Node runner, before disabling network access.
     const sdk = await import('/daml_browser.js');
     await sdk.default('/daml_browser_bg.wasm');
     window.sdk = sdk;
-    const { runStagedChecks } = await import('/staged-checks.mjs');
+    const { runStagedChecks } = await import('/staged-checks.js');
     window.runStagedChecks = runStagedChecks;
-    const { runReviewChecks } = await import('/review-checks.mjs');
+    const { runReviewChecks } = await import('/review-checks.js');
     window.runReviewChecks = runReviewChecks;
-    const { runTemporalChecks } = await import('/temporal-checks.mjs');
+    const { runTemporalChecks } = await import('/temporal-checks.js');
     window.runTemporalChecks = runTemporalChecks;
-    const { runFinalReviewChecks } = await import('/final-review-checks.mjs');
+    const { runFinalReviewChecks } = await import('/final-review-checks.js');
     window.runFinalReviewChecks = runFinalReviewChecks;
-    const { runSchemaModuleChecks } = await import('/schema-module-checks.mjs');
+    const { runSchemaModuleChecks } = await import('/schema-module-checks.js');
     window.runSchemaModuleChecks = runSchemaModuleChecks;
-    document.querySelector('#result').textContent = 'SDK initialized';
+    document.querySelector('#result')!.textContent = 'SDK initialized';
   });
   networkDisabled = true;
   const result = await page.evaluate(({ fixture, nativeCanonical, taglessCanonical, rebaseCanonical, nativeDefaultOrigin, moduleNative }) => {
-    const fail = (message) => { throw new Error(`browser contract: ${message}`); };
-    const same = (actual, expected, path = '$') => {
+    function fail(message: string): never { throw new Error(`browser contract: ${message}`); }
+    const same = (actual: unknown, expected: unknown, path = '$') => {
       if (actual === expected) return;
       if (actual === null || expected === null || typeof actual !== 'object' || typeof expected !== 'object') {
         fail(`${path}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
@@ -129,10 +157,10 @@ try {
       if (actualKeys.length !== expectedKeys.length || actualKeys.some((key, i) => key !== expectedKeys[i])) {
         fail(`${path}: shape mismatch ${JSON.stringify(actualKeys)} vs ${JSON.stringify(expectedKeys)}`);
       }
-      for (const key of expectedKeys) same(actual[key], expected[key], `${path}.${key}`);
+      for (const key of expectedKeys) same(Reflect.get(actual, key), Reflect.get(expected, key), `${path}.${key}`);
     };
-    const semanticView = (node, path = '$') => {
-      const result = { kind: node.kind };
+    const semanticView = (node: SemanticNode, path = '$'): Record<string, unknown> => {
+      const result: Record<string, unknown> = { kind: node.kind };
       if (node.tag) {
         if (typeof node.tag.name !== 'string' ||
             (node.tag.binding !== undefined && typeof node.tag.binding !== 'string')) {
@@ -161,8 +189,9 @@ try {
       }
       return result;
     };
-    const errorIs = (action, category) => {
-      try { action(); } catch (error) {
+    const errorIs = (action: () => unknown, category: DamlError['category']): DamlError => {
+      try { action(); } catch (caught) {
+        const error = caught as DamlError;
         if (error.name !== 'DamlError' || error.category !== category) {
           fail(`expected DamlError/${category}, got ${error.name}/${error.category}`);
         }
@@ -211,7 +240,7 @@ try {
     const taglessDocument = sdk.parse(fixture.taglessSource);
     const taglessResolution = schemas.resolve(taglessDocument, fixture.expected);
     const taglessValue = semanticView(taglessResolution.value());
-    const expectedTaglessValue = { ...fixture.expectedValue };
+    const expectedTaglessValue: Partial<ParityFixture['expectedValue']> = { ...fixture.expectedValue };
     delete expectedTaglessValue.tag;
     delete taglessValue.tag;
     same(taglessValue, expectedTaglessValue, 'tagless expected-root default completion');
@@ -254,6 +283,7 @@ try {
     const rebaseSchemas = bundle.compile(rebaseDocument, fixture.rebaseExpected);
     const rebaseResolution = rebaseSchemas.resolve(rebaseDocument, fixture.rebaseExpected);
     const beforeRebase = rebaseResolution.value();
+    if (beforeRebase.kind !== 'map') fail('expected a map before rebasing');
     const beforeSeed = beforeRebase.entries.find((entry) => entry.key === 'seed')?.value;
     const beforeMarker = beforeRebase.entries.find((entry) => entry.key === 'marker')?.value;
     if (!beforeSeed || beforeSeed.kind !== 'string' || beforeSeed.value !== 'seed' ||
@@ -273,6 +303,7 @@ try {
     const reAdmittedResolution = reAdmittedSchemas.resolve(reAdmittedDocument, fixture.rebaseExpected);
     const reAdmittedValue = reAdmittedResolution.value();
     same(semanticView(reAdmittedValue), fixture.rebaseExpectedValue, 'qualified tag rebase output');
+    if (reAdmittedValue.kind !== 'map') fail('expected a map after rebasing');
     const reAdmittedSeed = reAdmittedValue.entries.find((entry) => entry.key === 'seed')?.value;
     const reAdmittedMarker = reAdmittedValue.entries.find((entry) => entry.key === 'marker')?.value;
     if (!reAdmittedSeed || reAdmittedSeed.kind !== 'string' ||
@@ -288,7 +319,7 @@ try {
     reAdmittedSchemas.free();
     reAdmittedResolution.free();
 
-    const edited = {
+    const edited: SemanticNode = {
       kind: 'map',
       entries: [
         { key: 'count', value: { kind: 'number', value: '900719925474099312345678901234567890' } },
@@ -300,7 +331,7 @@ try {
     if (!written.endsWith('\n')) fail('semantic writer must emit trailing LF');
     same(sdk.parse(written).value(), edited, 'exact semantic write/reparse');
 
-    const regex = {
+    const regex: SemanticNode = {
       kind: 'string',
       value: String.raw`\d+\s#literal`,
       tag: { name: 'Regex' },
@@ -317,11 +348,12 @@ try {
       { key: 'same', value: { kind: 'bool', value: true } },
     ] }, 80), 'semantic');
     const malformedNode = errorIs(
+      // @ts-expect-error Deliberately submit an unknown property across the JavaScript boundary.
       () => sdk.write({ kind: 'number', value: 'NaN', unknown: true }, 80),
       'semantic',
     );
     if (!malformedNode.kind) fail('invalid lossless node shapes must expose a stable kind');
-    const privateBinding = {
+    const privateBinding: SemanticNode = {
       kind: 'map',
       entries: [],
       tag: { name: 'Config', binding: 'urn:private:hidden' },
@@ -336,7 +368,7 @@ try {
     if (scalarTokenError.kind !== 'LimitExceeded') {
       fail(`escaped scalar token bound returned ${scalarTokenError.kind}`);
     }
-    const oversizedList = Array.from({ length: 100_000 }, () => ({ kind: 'null' }));
+    const oversizedList = Array.from({ length: 100_000 }, (): SemanticNode => ({ kind: 'null' }));
     const nodeBudgetError = errorIs(
       () => sdk.write({ kind: 'list', items: oversizedList }, 80),
       'semantic',
@@ -356,7 +388,7 @@ try {
       'semantic',
     );
     if (!unpairedExpectedError.kind) fail('invalid Unicode expected roots must expose a stable kind');
-    const sparseInner = new Array(99_999);
+    const sparseInner = new Array<SemanticNode>(99_999);
     sparseInner[0] = { kind: 'null' };
     const sparseGraphError = errorIs(
       () => sdk.write({ kind: 'list', items: [{ kind: 'list', items: sparseInner }] }, 80),
@@ -371,7 +403,7 @@ try {
     if (!['PathEscape', 'InvalidManifest'].includes(resourceEscape.kind)) {
       fail(`resource key escape returned ${resourceEscape.kind}`);
     }
-    const tooManySources = Object.create(null);
+    const tooManySources: Record<string, string> = Object.create(null);
     tooManySources['daml.bundle'] = '{}';
     for (let index = 0; index < 10_000; index += 1) {
       tooManySources[`unused-${index}.daml`] = '';
@@ -434,10 +466,10 @@ try {
   console.log(JSON.stringify({ status: 'passed', ...result, postInitRequests: postInitRequests.length, origin }));
   if (args.has('--hold')) {
     console.log(`Persistent browser open at ${origin}; CDP port ${option('--cdp-port', 'none')}`);
-    await new Promise((resolveHold) => process.once('SIGINT', resolveHold));
+    await new Promise<void>((resolveHold) => process.once('SIGINT', () => resolveHold()));
   }
 } finally {
   await context.close();
   await browser.close();
-  await new Promise((resolveClose) => server.close(resolveClose));
+  await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
 }

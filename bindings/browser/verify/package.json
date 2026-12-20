@@ -6,10 +6,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "verify": "node run.mjs",
+    "verify": "tsc -p tsconfig.tests.json && node .generated/tests/run.js",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@types/node": "20.19.43",
     "playwright": "1.66.0",
     "typescript": "7.0.2"
   }

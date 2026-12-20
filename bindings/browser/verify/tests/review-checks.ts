@@ -1,9 +1,12 @@
+import type * as Sdk from '/daml_browser.js';
+import type { Bundle, Document, Schemas } from '/daml_browser.js';
+
 // Ordinary byte views, throwing array accessors, and public-handle cleanup.
-export function runReviewChecks(sdk) {
-  const fail = (message) => { throw new Error(`review browser contract: ${message}`); };
+export function runReviewChecks(sdk: typeof Sdk) {
+  const fail = (message: string) => { throw new Error(`review browser contract: ${message}`); };
   const ready = { defer() { return false; }, materialize() { return null; } };
 
-  const withContext = (check) => {
+  const withContext = (check: (context: { bundle: Bundle; document: Document; schemas: Schemas }) => void) => {
     const bundle = new sdk.Bundle('.', { 'daml.bundle': '{}' });
     const document = sdk.parse('null');
     const schemas = bundle.compile(document);
@@ -18,7 +21,7 @@ export function runReviewChecks(sdk) {
     let cleanupFailure;
     for (const [name, handle] of [
       ['schemas', schemas], ['document', document], ['bundle', bundle],
-    ]) {
+    ] as const) {
       try {
         handle.free();
       } catch (error) {
@@ -40,6 +43,7 @@ export function runReviewChecks(sdk) {
     let caught;
     try {
       schemas.resolveStaged(document, {
+        // @ts-expect-error Exercise the JavaScript boundary with a non-array proxy.
         ...ready, materialize() { return result; },
       });
     } catch (error) {
@@ -58,7 +62,7 @@ export function runReviewChecks(sdk) {
       ...ready, materialize() { return bytes; },
     });
     try {
-      const actual = Array.from(resolved.meaning());
+      const actual = Array.from(resolved.meaning()!);
       if (actual.length !== 3 || actual[0] !== 7 || actual[1] !== 0 || actual[2] !== 255) {
         fail('Ready meaning must retain the actual bytes of a genuine byte view');
       }
@@ -67,21 +71,21 @@ export function runReviewChecks(sdk) {
     }
   });
 
-  const indexThrows = (sentinel) => {
-    const values = [];
+  const indexThrows = (sentinel: unknown) => {
+    const values: never[] = [];
     Object.defineProperty(values, '0', {
       enumerable: true,
       get() { throw sentinel; },
     });
     return values;
   };
-  const lengthThrows = (sentinel) => new Proxy([], {
+  const lengthThrows = (sentinel: unknown) => new Proxy([], {
     get(target, key, receiver) {
       if (key === 'length') throw sentinel;
       return Reflect.get(target, key, receiver);
     },
   });
-  const expectOriginal = (operation, sentinel) => {
+  const expectOriginal = (operation: () => { free(): void }, sentinel: unknown) => {
     let caught;
     let unexpected;
     try {

@@ -94,7 +94,7 @@ it is emitted after teardown. No ports or long-running processes are started.
   platform admission, then exact-wheel binary-only base/types installs and real
   isolated consumers. Only the optional types dependencies are fetched from the
   configured default index; source builds and interpreter downloads are disabled.
-- `scripts/test_wheel.py`: focused safe-member checks and a valid-to-tampered
+- `tests/test_wheel.py` (repository root): focused safe-member checks and a valid-to-tampered
   RECORD transition. Run without builds or installs:
-  `python -m unittest discover -s skills/verify-daml-distribution/scripts -p test_wheel.py`
+  `python -B -m unittest discover -s tests -p test_wheel.py`
   from the repository root.

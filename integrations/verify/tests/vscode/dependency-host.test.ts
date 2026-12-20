@@ -1,26 +1,28 @@
-const assert = require('node:assert/strict');
-const { PassThrough } = require('node:stream');
-const { createRequire } = require('node:module');
-const path = require('node:path');
-const cp = require('node:child_process');
-const fs = require('node:fs/promises');
-const { tmpdir } = require('node:os');
-const dependencyRequire = createRequire(path.join(__dirname, '../../vscode/package.json'));
-const rpc = dependencyRequire('vscode-jsonrpc/node');
-const { BaseLanguageClient, LanguageClient, State, CloseAction, ErrorAction } = dependencyRequire('vscode-languageclient/node');
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import * as path from 'node:path';
+import type * as Rpc from '../../../vscode/node_modules/vscode-jsonrpc/lib/node/main.js';
+import { PassThrough } from 'node:stream';
+import * as fs from 'node:fs/promises';
+import cp = require('node:child_process');
+import type * as Sdk from '../../../vscode/node_modules/vscode-languageclient/lib/node/main.js';
+import { tmpdir } from 'node:os';
+const dependencyRequire = createRequire(path.join(__dirname, '../../../../vscode/package.json'));
+const rpc: typeof Rpc = dependencyRequire('vscode-jsonrpc/node');
+const { BaseLanguageClient, LanguageClient, State, CloseAction, ErrorAction }: typeof Sdk = dependencyRequire('vscode-languageclient/node');
 
-function deferred() {
-  let resolve;
-  const promise = new Promise(yes => { resolve = yes; });
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(yes => { resolve = yes; });
   return { promise, resolve };
 }
-function observed(promise) {
-  return promise.then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }));
+function observed<T>(promise: PromiseLike<T>) {
+  return promise.then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason }));
 }
-async function bounded(promise, label) {
-  let timer;
+async function bounded<T>(promise: PromiseLike<T>, label: string) {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    return await Promise.race([promise, new Promise((_, reject) => {
+    return await Promise.race([promise, new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(`${label} did not settle`)), 3000);
     })]);
   } finally { clearTimeout(timer); }
@@ -29,12 +31,15 @@ async function bounded(promise, label) {
 // Only the supported transport seam is supplied. Startup, initialization,
 // request tracking, shutdown and disposal are the installed implementation,
 // running with real VS Code and real JSONRPC, not a fake editor API.
-function fixture({ acquisition, initialize, shutdown, disposeFailure, useDefaultErrorHandler = false } = {}) {
+function fixture({ acquisition, initialize, shutdown, disposeFailure, useDefaultErrorHandler = false }: {
+  acquisition?: Promise<void>; initialize?: (params: unknown) => Promise<Sdk.InitializeResult>;
+  shutdown?: () => Promise<unknown> | null; disposeFailure?: Error; useDefaultErrorHandler?: boolean;
+} = {}) {
   const clientToServer = new PassThrough();
   const serverToClient = new PassThrough();
-  const messages = [];
+  const messages: Array<Rpc.Message & {method?: string}> = [];
   const transportDisposed = deferred();
-  const initializing = deferred();
+  const initializing = deferred<unknown>();
   const unanswered = deferred();
   const acquiring = deferred();
   const server = rpc.createMessageConnection(
@@ -55,7 +60,7 @@ function fixture({ acquisition, initialize, shutdown, disposeFailure, useDefault
         errorHandler: useDefaultErrorHandler ? undefined : { error: () => ({ action: ErrorAction.Continue }), closed: () => ({ action: CloseAction.DoNotRestart }) },
       });
     }
-    async createMessageTransports() {
+    async createMessageTransports(): Promise<Sdk.MessageTransports> {
       acquiring.resolve();
       if (acquisition) await acquisition;
       const reader = new rpc.StreamMessageReader(serverToClient);
@@ -84,7 +89,7 @@ function fixture({ acquisition, initialize, shutdown, disposeFailure, useDefault
     unanswered: unanswered.promise, acquiring: acquiring.promise,
     // The real stream listener forwards this through reader.onError and the
     // JSONRPC connection; no client lifecycle handler is invoked by the fixture.
-    emitReaderError(error) { serverToClient.emit('error', error); },
+    emitReaderError(error: Error) { serverToClient.emit('error', error); },
     async close() {
       await client.dispose(50).catch(() => {});
       server.dispose();
@@ -94,7 +99,7 @@ function fixture({ acquisition, initialize, shutdown, disposeFailure, useDefault
   };
 }
 
-async function failedStopDisposesConnection(timeout) {
+async function failedStopDisposesConnection(timeout: boolean) {
   const failure = new rpc.ResponseError(-32603, 'Deliberate shutdown failure');
   const f = fixture({ shutdown: () => timeout ? new Promise(() => {}) : Promise.reject(failure) });
   try {
@@ -110,7 +115,7 @@ async function failedStopDisposesConnection(timeout) {
   } finally { await f.close(); }
 }
 
-async function shutdownWithDisposeFailure(failedShutdown) {
+async function shutdownWithDisposeFailure(failedShutdown: boolean) {
   const cleanupFailure = new Error('Deliberate writer disposal failure after underlying cleanup');
   const shutdownFailure = new rpc.ResponseError(-32603, 'Deliberate shutdown failure');
   const f = fixture({
@@ -138,9 +143,9 @@ async function shutdownWithDisposeFailure(failedShutdown) {
 }
 
 async function cancelInitialization() {
-  const lateResult = deferred();
+  const lateResult = deferred<Sdk.InitializeResult>();
   const f = fixture({ initialize: () => lateResult.promise });
-  const states = [];
+  const states: Sdk.State[] = [];
   const subscription = f.client.onDidChangeState(event => states.push(event.newState));
   try {
     const start = observed(f.client.start());
@@ -149,7 +154,7 @@ async function cancelInitialization() {
     assert.equal((await bounded(start, 'cancelled startup')).status, 'rejected');
     await bounded(f.transportDisposed, 'cancelled startup transport disposal');
     lateResult.resolve({ capabilities: { textDocumentSync: 1 } });
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(states.includes(State.Running), false, 'late initialize completion cannot publish Running');
     assert.deepEqual(f.messages.map(message => message.method), ['initialize'], 'uninitialized retirement cannot send shutdown, exit or initialized');
   } finally {
@@ -159,15 +164,15 @@ async function cancelInitialization() {
   }
 }
 
-async function startupReaderFailure(shutdownOnError) {
-  const lateResult = deferred();
+async function startupReaderFailure(shutdownOnError: boolean) {
+  const lateResult = deferred<Sdk.InitializeResult>();
   const cause = new Error('Deliberate underlying startup transport failure');
   const failure = Object.assign(new Error('Deliberate reader error during initialization', { cause }), { code: 'EPIPE' });
   const f = fixture({
     initialize: () => lateResult.promise,
     useDefaultErrorHandler: shutdownOnError,
   });
-  const states = [];
+  const states: Sdk.State[] = [];
   const subscription = f.client.onDidChangeState(event => states.push(event.newState));
   try {
     const start = observed(f.client.start());
@@ -184,14 +189,14 @@ async function startupReaderFailure(shutdownOnError) {
       assert.equal(result.reason.cause, cause);
       await bounded(f.transportDisposed, 'reader-error startup connection disposal');
       lateResult.resolve({ capabilities: {} });
-      await new Promise(resolve => setImmediate(resolve));
+      await new Promise<void>(resolve => setImmediate(resolve));
       assert.equal(states.includes(State.Running), false, 'late initialization cannot activate a failed transport');
       assert.deepEqual(f.messages.map(message => message.method), ['initialize'],
         'reader-error retirement before initialization cannot send shutdown, exit or initialized');
     } else {
       // Drain the real asynchronous policy decision before releasing initialize.
       // Continue must not save a latent failure that poisons successful startup.
-      await new Promise(resolve => setImmediate(resolve));
+      await new Promise<void>(resolve => setImmediate(resolve));
       lateResult.resolve({ capabilities: {} });
       assert.equal((await bounded(start, 'startup after continued reader error')).status, 'fulfilled');
       assert.equal(f.client.state, State.Running);
@@ -210,7 +215,7 @@ async function startupReaderFailure(shutdownOnError) {
 async function cancelTransportAcquisition() {
   const acquired = deferred();
   const f = fixture({ acquisition: acquired.promise });
-  const states = [];
+  const states: Sdk.State[] = [];
   const subscription = f.client.onDidChangeState(event => states.push(event.newState));
   try {
     const start = observed(f.client.start());
@@ -234,21 +239,22 @@ async function cancelNodeWorkingDirectoryLookup() {
   const marker = path.join(scratch, 'native-process-started');
   const wire = path.join(scratch, 'native-stdin');
   const cwdEntered = deferred();
-  const cwd = deferred();
+  const cwd = deferred<string>();
   const acquisitionSettled = deferred();
-  const children = [];
-  const states = [];
+  const children: cp.ChildProcess[] = [];
+  const states: Sdk.State[] = [];
   const spawn = cp.spawn;
   // Version-sensitive fixture seam in the pinned Node LanguageClient:
   // _getServerWorkingDir owns the asynchronous filesystem lookup before spawn.
   // Only that lookup is delayed; launch, cancellation and cleanup remain real.
+  // @ts-expect-error The pinned SDK deliberately keeps this lookup private.
   class NodeClient extends LanguageClient {
     _getServerWorkingDir() {
       cwdEntered.resolve();
       return cwd.promise;
     }
-    async createMessageTransports(...args) {
-      try { return await super.createMessageTransports(...args); }
+    async createMessageTransports(encoding: string, token?: Sdk.CancellationToken) {
+      try { return await super.createMessageTransports(encoding, token); }
       finally { acquisitionSettled.resolve(); }
     }
     error() {}
@@ -272,11 +278,13 @@ async function cancelNodeWorkingDirectoryLookup() {
   const subscription = client.onDidChangeState(event => states.push(event.newState));
   // Forward to the actual OS process owner. Any captured ChildProcess/PID is
   // a forbidden native-resource effect, not a mocked forwarding call count.
-  cp.spawn = function (...args) {
-    const child = Reflect.apply(spawn, this, args);
-    if (args[2]?.env?.DAML_CWD_PROBE === marker) children.push(child);
-    return child;
-  };
+  cp.spawn = new Proxy(spawn, {
+    apply(target, receiver, args) {
+      const child: cp.ChildProcess = Reflect.apply(target, receiver, args);
+      if (args[2]?.env?.DAML_CWD_PROBE === marker) children.push(child);
+      return child;
+    },
+  });
   try {
     const start = observed(client.start());
     await bounded(cwdEntered.promise, 'Node working-directory lookup entry');
@@ -288,7 +296,7 @@ async function cancelNodeWorkingDirectoryLookup() {
     await bounded(acquisitionSettled.promise, 'retired Node transport acquisition');
     // Let the released cwd continuation and its promise reactions run. No
     // timing sleep creates the interleaving: the lookup was explicitly held.
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(children.map(child => ({ pid: child.pid ?? null, executable: child.spawnfile })), [],
       'retired cwd continuation must not create an actual native ChildProcess');
     for (const file of [marker, wire]) {
@@ -315,9 +323,9 @@ async function cancelNodeWorkingDirectoryLookup() {
   }
 }
 
-async function run() {
-  const unhandled = [];
-  const onUnhandled = reason => unhandled.push(reason);
+export async function run() {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
   process.on('unhandledRejection', onUnhandled);
   try {
     const selected = process.env.DAML_CLIENT_DEPENDENCY_CASE;
@@ -333,7 +341,7 @@ async function run() {
       ['writer dispose failure preserves original shutdown error', () => shutdownWithDisposeFailure(true), 'dispose-failure'],
       ['Starting reader error preserves original failure under default Shutdown policy', () => startupReaderFailure(true), 'startup-error'],
       ['Starting reader error with Continue allows successful initialization', () => startupReaderFailure(false), 'startup-error'],
-    ]) {
+    ] as const) {
       if (selected === 'node-cwd' && check !== cancelNodeWorkingDirectoryLookup) continue;
       if (selected === 'dispose-failure' && group !== 'dispose-failure') continue;
       if (selected === 'startup-error' && group !== 'startup-error') continue;
@@ -346,10 +354,9 @@ async function run() {
       }
     }
     if (failures.length > 0) throw new AggregateError(failures, 'Dependency lifecycle checks failed');
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(unhandled, [], 'dependency lifecycle failures must not escape settled callers');
   } finally {
     process.removeListener('unhandledRejection', onUnhandled);
   }
 }
-module.exports = { run };

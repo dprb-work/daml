@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import stat
 import tomllib
 import unittest
 import zipfile
+from pathlib import Path
 
-import wheel
+VERIFIER = Path(__file__).resolve().parents[1] / "skills/verify-daml-distribution/scripts/wheel.py"
+spec = importlib.util.spec_from_file_location("daml_wheel_verifier", VERIFIER)
+wheel = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wheel)
 
 
 class WheelAdmissionTests(unittest.TestCase):

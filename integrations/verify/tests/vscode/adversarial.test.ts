@@ -1,15 +1,21 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const { performance } = require('node:perf_hooks');
-const vscode = require('vscode');
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { performance } from 'node:perf_hooks';
+import type { LspMessage } from '../../vscode/lsp-frames.js';
+
+type WireEvent = {
+  event: string; pid: number; session: number; executable: string;
+  message: LspMessage & { error?: {code: number} };
+};
 const extensionId = 'dprb-work.definitively-asserted-daml';
 
-async function events() {
-  const text = await fs.readFile(process.env.DAML_LSP_STATUS_FILE, 'utf8');
+async function events(): Promise<WireEvent[]> {
+  const text = await fs.readFile(process.env.DAML_LSP_STATUS_FILE!, 'utf8');
   return text.split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line));
 }
-async function waitFor(predicate, label, timeoutMs = 10_000) {
+async function waitFor<T>(predicate: (events: WireEvent[]) => T, label: string, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = predicate(await events());
@@ -18,20 +24,20 @@ async function waitFor(predicate, label, timeoutMs = 10_000) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
 }
-async function bounded(promise, label, timeoutMs) {
-  let timer;
+async function bounded<T>(promise: PromiseLike<T>, label: string, timeoutMs: number) {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    return await Promise.race([promise, new Promise((_, reject) => {
+    return await Promise.race([promise, new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(`${label} did not settle`)), timeoutMs);
     })]);
   } finally { clearTimeout(timer); }
 }
-function observed(promise) {
-  return promise.then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }));
+function observed<T>(promise: PromiseLike<T>) {
+  return promise.then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason }));
 }
-function alive(pid) {
+function alive(pid: number) {
   try { process.kill(pid, 0); return true; }
-  catch (error) { if (error.code === 'ESRCH') return false; throw error; }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
 }
 async function waitForOwnedProcessCleanup() {
   const pids = (await events()).filter(event => event.event === 'wrapper-start' || event.event === 'child-spawn').map(event => event.pid);
@@ -41,12 +47,12 @@ async function waitForOwnedProcessCleanup() {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
 }
-async function deactivate(extension) {
+async function deactivate(extension: vscode.Extension<unknown>) {
   const installed = require(path.join(extension.extensionPath, extension.packageJSON.main));
   await bounded(installed.deactivate(), 'public deactivation', 10_000);
 }
 
-async function startupTimeout(extension) {
+async function startupTimeout(extension: vscode.Extension<unknown>) {
   const began = performance.now();
   const activation = observed(extension.activate());
   await waitFor(items => items.find(event => event.event === 'initialize-response-withheld'), 'withheld real initialize response');
@@ -63,7 +69,7 @@ async function startupTimeout(extension) {
     'an uninitialized attempt must not send shutdown, exit, initialized or ordinary work');
 }
 
-async function retirePendingStartup(extension, replacement) {
+async function retirePendingStartup(extension: vscode.Extension<unknown>, replacement: boolean) {
   const activation = observed(extension.activate());
   const held = await waitFor(items => items.find(event => event.event === 'initialize-response-withheld'), 'withheld initialize before retirement');
   if (!replacement) await deactivate(extension);
@@ -87,8 +93,8 @@ async function retirePendingStartup(extension, replacement) {
     'only the current configuration may start; deactivation is terminal');
 }
 
-async function openLifecycleProbe(filename) {
-  const workspace = vscode.workspace.workspaceFolders[0];
+async function openLifecycleProbe(filename: string) {
+  const workspace = vscode.workspace.workspaceFolders![0];
   const uri = vscode.Uri.joinPath(workspace.uri, filename);
   await fs.writeFile(uri.fsPath, '{}');
   const document = await vscode.workspace.openTextDocument(uri);
@@ -96,7 +102,7 @@ async function openLifecycleProbe(filename) {
   return document;
 }
 
-async function startupCoalescing(extension) {
+async function startupCoalescing(extension: vscode.Extension<unknown>) {
   const activation = observed(extension.activate());
   const a = await waitFor(items => items.find(event => event.event === 'initialize-response-withheld'), 'obsolete A initialize');
   await vscode.workspace.getConfiguration('definitivelyAssertedDaml').update(
@@ -115,7 +121,7 @@ async function startupCoalescing(extension) {
   }, 'current C initialize after A and B are obsolete');
   await bounded(activation, 'activation across A to B to C', 10_000);
   const document = await openLifecycleProbe('current-c.daml');
-  const context = await bounded(vscode.commands.executeCommand(
+  const context = await bounded(vscode.commands.executeCommand<{generation: number}>(
     'definitivelyAssertedDaml.useSyntax', { uri: document.uri.toString() },
   ), 'language work on current C', 10_000);
   assert.ok(Number.isInteger(context.generation) && context.generation > 0);
@@ -135,10 +141,10 @@ async function startupCoalescing(extension) {
   'the acknowledged language operation must belong to current C');
 }
 
-async function retirementFailure(extension) {
+async function retirementFailure(extension: vscode.Extension<unknown>) {
   await bounded(extension.activate(), 'activation before deliberate retirement failure', 10_000);
   const document = await openLifecycleProbe('failed-retirement.daml');
-  const select = () => vscode.commands.executeCommand(
+  const select = () => vscode.commands.executeCommand<{generation: number}>(
     'definitivelyAssertedDaml.useSyntax', { uri: document.uri.toString() },
   );
   const initial = await bounded(select(), 'real language work before retirement failure', 10_000);
@@ -171,25 +177,25 @@ async function retirementFailure(extension) {
   assert.deepEqual(outbound.slice(shutdown + 1), [], 'failed shutdown cannot authorize exit or late ordinary messages');
 }
 
-async function crashLineage(extension) {
+async function crashLineage(extension: vscode.Extension<unknown>) {
   await bounded(extension.activate(), 'initial activation', 10_000);
-  const workspace = vscode.workspace.workspaceFolders[0];
+  const workspace = vscode.workspace.workspaceFolders![0];
   const uri = vscode.Uri.joinPath(workspace.uri, 'crash-lineage.daml');
   await fs.writeFile(uri.fsPath, '{}');
   const document = await vscode.workspace.openTextDocument(uri);
   await vscode.window.showTextDocument(document);
-  const ready = () => vscode.commands.executeCommand('definitivelyAssertedDaml.useSyntax', { uri: uri.toString() });
+  const ready = () => vscode.commands.executeCommand<{generation: number}>('definitivelyAssertedDaml.useSyntax', { uri: uri.toString() });
   // The stock default permits four replacements in one three-minute lineage.
   // Crash only after successful language work, never by racing initialization.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const initialized = await waitFor(items => {
       const sessions = items.filter(event => event.event === 'wrapper-start');
       const session = sessions[attempt]?.session;
-      return session && items.find(event => event.session === session && event.event === 'outbound' && event.message.method === 'initialized');
+      return session ? items.find(event => event.session === session && event.event === 'outbound' && event.message.method === 'initialized') : undefined;
     }, `initialized attempt ${attempt + 1}`);
     const context = await bounded(ready(), `language work before crash ${attempt + 1}`, 10_000);
     assert.ok(Number.isInteger(context.generation));
-    await fs.writeFile(process.env.DAML_LSP_CRASH_CONTROL, String(initialized.session));
+    await fs.writeFile(process.env.DAML_LSP_CRASH_CONTROL!, String(initialized.session));
     await waitFor(items => items.find(event => event.session === initialized.session && event.event === 'child-exit'), `crash ${attempt + 1}`);
   }
   // This is a bounded negative observation, not a scheduling delay that creates
@@ -214,7 +220,7 @@ async function crashLineage(extension) {
   assert.equal((await events()).filter(event => event.event === 'wrapper-start').length, 6);
 }
 
-async function run() {
+export async function run() {
   assert.equal(vscode.workspace.isTrusted, true);
   const extension = vscode.extensions.getExtension(extensionId);
   assert.ok(extension, 'installed VSIX must be visible');
@@ -226,4 +232,3 @@ async function run() {
   else if (process.env.DAML_VSCODE_SCENARIO === 'retirement-failure') await retirementFailure(extension);
   else throw new Error('Unknown adversarial lifecycle scenario');
 }
-module.exports = { run };

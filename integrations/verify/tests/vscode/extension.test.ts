@@ -1,15 +1,15 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const vscode = require('vscode');
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
 
 const extensionId = 'dprb-work.definitively-asserted-daml';
 const invalidSource = '"😀é" ?';
 const validSource = '{message:"😀é"}';
 const formattedSource = '{ message: "😀é" }\n';
 
-function waitForDiagnostics(uri, predicate, timeoutMs = 10_000) {
-  return new Promise((resolve, reject) => {
+function waitForDiagnostics(uri: vscode.Uri, predicate: (items: vscode.Diagnostic[]) => boolean, timeoutMs = 10_000) {
+  return new Promise<vscode.Diagnostic[]>((resolve, reject) => {
     const timeout = setTimeout(() => {
       subscription.dispose();
       reject(new Error(`Timed out waiting for diagnostics for ${uri.toString()}`));
@@ -30,18 +30,18 @@ function waitForDiagnostics(uri, predicate, timeoutMs = 10_000) {
     }
   });
 }
-function processIsAlive(pid) {
+function processIsAlive(pid: number) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (error.code === 'ESRCH') return false;
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
     throw error;
   }
 }
 
-function waitForProcessExit(pid, timeoutMs = 15_000) {
-  return new Promise((resolve, reject) => {
+function waitForProcessExit(pid: number, timeoutMs = 15_000) {
+  return new Promise<void>((resolve, reject) => {
     const deadline = Date.now() + timeoutMs;
     const check = () => {
       if (!processIsAlive(pid)) {
@@ -56,19 +56,19 @@ function waitForProcessExit(pid, timeoutMs = 15_000) {
   });
 }
 
-async function processId(path) {
+async function processId(path: string) {
   const pid = Number(await fs.readFile(path, 'utf8'));
   assert.ok(Number.isSafeInteger(pid) && pid > 0, `Invalid process ID in ${path}`);
   return pid;
 }
-async function recordLifecycleStage(stage) {
-  await fs.appendFile(process.env.DAML_LSP_STAGE_FILE, `${JSON.stringify({ event: 'test-stage', stage })}\n`);
+async function recordLifecycleStage(stage: string) {
+  await fs.appendFile(process.env.DAML_LSP_STAGE_FILE!, `${JSON.stringify({ event: 'test-stage', stage })}\n`);
 }
 
-async function waitForWireEvent(eventName, timeoutMs = 10_000) {
+async function waitForWireEvent(eventName: string, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const lines = (await fs.readFile(process.env.DAML_LSP_STATUS_FILE, 'utf8')).split('\n');
+    const lines = (await fs.readFile(process.env.DAML_LSP_STATUS_FILE!, 'utf8')).split('\n');
     // A concurrent append can expose an incomplete final line; complete records
     // alone are observation barriers, never a sleep chosen to create the race.
     const events = lines.slice(0, -1).filter(Boolean).map(line => JSON.parse(line));
@@ -79,10 +79,10 @@ async function waitForWireEvent(eventName, timeoutMs = 10_000) {
   }
 }
 
-async function bounded(promise, label, timeoutMs = 10_000) {
-  let timer;
+async function bounded<T>(promise: PromiseLike<T>, label: string, timeoutMs = 10_000) {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    return await Promise.race([promise, new Promise((_, reject) => {
+    return await Promise.race([promise, new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(`${label} did not settle`)), timeoutMs);
     })]);
   } finally { clearTimeout(timer); }
@@ -128,7 +128,7 @@ async function run() {
   const cleared = await waitForDiagnostics(file, items => items.length === 0);
   assert.deepEqual(cleared, [], 'replacing invalid text must clear diagnostics');
 
-  const format = () => vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', invalid.uri, { tabSize: 2, insertSpaces: true });
+  const format = () => vscode.commands.executeCommand<vscode.TextEdit[]>('vscode.executeFormatDocumentProvider', invalid.uri, { tabSize: 2, insertSpaces: true });
   const edits = await format();
   assert.ok(Array.isArray(edits), 'format provider did not return edits');
   const edit = new vscode.WorkspaceEdit();
@@ -143,21 +143,21 @@ async function run() {
   const before = invalid.getText();
   let reported = false;
   try {
-    const badEdits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', invalid.uri, { tabSize: 2, insertSpaces: true });
+    const badEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>('vscode.executeFormatDocumentProvider', invalid.uri, { tabSize: 2, insertSpaces: true });
     reported = badEdits === undefined || (Array.isArray(badEdits) && badEdits.length === 0);
   } catch {
     reported = true;
   }
   assert.ok(reported, 'invalid source formatting must report failure or return no edits');
   assert.equal(invalid.getText(), before, 'invalid formatting must not destructively change editor text');
-  const wrapperPid = await processId(process.env.DAML_LSP_WRAPPER_PID_FILE);
-  const serverPid = await processId(process.env.DAML_LSP_CHILD_PID_FILE);
+  const wrapperPid = await processId(process.env.DAML_LSP_WRAPPER_PID_FILE!);
+  const serverPid = await processId(process.env.DAML_LSP_CHILD_PID_FILE!);
   assert.ok(processIsAlive(wrapperPid), 'the user-configured wrapper must remain alive after the real language server starts');
   const oldServerExit = Promise.all([waitForProcessExit(wrapperPid), waitForProcessExit(serverPid)]);
   // The real server handles this request, but the observer withholds its result.
   // Replacement must not hold the lifecycle queue awaiting this business reply.
   const context = vscode.commands.executeCommand('definitivelyAssertedDaml.useSyntax', { uri: invalid.uri.toString() })
-    .then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }));
+    .then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason }));
   await waitForWireEvent('context-response-withheld');
   await recordLifecycleStage('restart');
   await vscode.workspace.getConfiguration('definitivelyAssertedDaml').update(
@@ -175,7 +175,7 @@ async function run() {
   await vscode.window.showTextDocument(restartedDocument);
   const restartedDiagnostics = await waitForDiagnostics(restartedFile, items => items.length > 0);
   assert.equal(restartedDiagnostics.length, 1, 'the configured released server must start after the wrapper is terminated');
-  const currentContext = await bounded(vscode.commands.executeCommand(
+  const currentContext = await bounded(vscode.commands.executeCommand<{ generation: number }>(
     'definitivelyAssertedDaml.useSyntax', { uri: restartedDocument.uri.toString() },
   ), 'replacement context command');
   assert.ok(Number.isInteger(currentContext.generation) && currentContext.generation > 0,
@@ -189,9 +189,9 @@ async function run() {
   await vscode.workspace.getConfiguration('definitivelyAssertedDaml').update(
     'serverPath', process.env.DAML_LSP_WRAPPER_PATH, vscode.ConfigurationTarget.Global,
   );
-  await assert.rejects(vscode.commands.executeCommand(
+  await assert.rejects(Promise.resolve(vscode.commands.executeCommand(
     'definitivelyAssertedDaml.useSyntax', { uri: restartedDocument.uri.toString() },
-  ), 'a command after deactivation cannot activate a new session');
+  )), 'a command after deactivation cannot activate a new session');
   // Drain an already-delivered configuration callback through the same public
   // lifecycle boundary; the outer runner checks that it spawned no third peer.
   await bounded(installed.deactivate(), 'deactivation after queued configuration');
@@ -221,4 +221,4 @@ async function runWithLaunchDiagnostics() {
   }
 }
 
-module.exports = { run: runWithLaunchDiagnostics };
+export { runWithLaunchDiagnostics as run };

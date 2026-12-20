@@ -1,29 +1,32 @@
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const { PassThrough, Writable } = require('node:stream');
-const { createRequire } = require('node:module');
-const path = require('node:path');
-const frames = require('./lsp-frames.cjs');
-const dependencyRequire = createRequire(path.join(__dirname, '../../vscode/package.json'));
-const rpc = dependencyRequire('vscode-jsonrpc/node');
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import * as path from 'node:path';
+import type * as Rpc from '../../../vscode/node_modules/vscode-jsonrpc/lib/node/main.js';
+import { test } from 'node:test';
+import { PassThrough, Writable } from 'node:stream';
+import { frames, type LspMessage } from '../../vscode/lsp-frames.js';
+const dependencyRequire = createRequire(path.join(__dirname, '../../../../vscode/package.json'));
+const rpc: typeof Rpc = dependencyRequire('vscode-jsonrpc/node');
+
+type Writer = new (stock: Rpc.MessageWriter, current: () => boolean) => Rpc.MessageWriter & { retire(): void };
 const inactive = -32096;
-function deferred() {
-  let resolve;
-  const promise = new Promise(yes => { resolve = yes; });
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(yes => { resolve = yes; });
   return { promise, resolve };
 }
-function observed(promise) {
-  return promise.then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }));
+function observed<T>(promise: PromiseLike<T>) {
+  return promise.then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason }));
 }
-async function refused(promise) {
+async function refused(promise: PromiseLike<PromiseSettledResult<unknown>>) {
   const outcome = await promise;
   assert.equal(outcome.status, 'rejected', 'retired work cannot report remote success');
   assert.equal(outcome.reason.code, inactive, 'refusal must retain the local inactive-session classification');
 }
-function fixture(SessionMessageWriter, current = () => true) {
-  const messages = [];
+function fixture(SessionMessageWriter: Writer, current = () => true) {
+  const messages: LspMessage[] = [];
   const entered = deferred();
-  const release = deferred();
+  const release = deferred<Error | void>();
   let hold = false;
   let held = false;
   const decode = frames(message => messages.push(message));
@@ -33,7 +36,7 @@ function fixture(SessionMessageWriter, current = () => true) {
       if (hold && !held) {
         held = true;
         entered.resolve();
-        release.promise.then(error => callback(error));
+        release.promise.then(error => callback(error || undefined));
       } else callback();
     },
   });
@@ -43,25 +46,26 @@ function fixture(SessionMessageWriter, current = () => true) {
     writer, messages, entered: entered.promise,
     hold() { hold = true; },
     release() { release.resolve(); },
-    fail(error) { release.resolve(error); },
+    fail(error: Error) { release.resolve(error); },
     close() { release.resolve(); writer.dispose(); output.destroy(); },
   };
 }
-const request = (id, method, params) => ({ jsonrpc: '2.0', id, method, params });
-const notification = (method, params) => ({ jsonrpc: '2.0', method, params });
-async function initialized(f) {
+const request = (id: number, method: string, params?: object) => ({ jsonrpc: '2.0', id, method, params });
+const notification = (method: string, params?: object) => ({ jsonrpc: '2.0', method, params });
+async function initialized(f: { writer: Rpc.MessageWriter }) {
   await f.writer.write(request(0, 'initialize', {}));
   await f.writer.write(notification('initialized', {}));
 }
 
-async function bootstrap(SessionMessageWriter) {
+async function bootstrap(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   try {
     await refused(observed(f.writer.write(request(1, 'textDocument/semanticTokens/full', {}))));
     await f.writer.write(request(0, 'initialize', {}));
     await refused(observed(f.writer.write(request(2, 'initialize', {}))));
     // Replies in the initialization exchange are necessary bootstrap traffic.
-    await f.writer.write({ jsonrpc: '2.0', id: 'server-bootstrap-request', result: null });
+    const reply = { jsonrpc: '2.0', id: 'server-bootstrap-request', result: null };
+    await f.writer.write(reply);
     await refused(observed(f.writer.write(notification('textDocument/didOpen', {}))));
     await f.writer.write(notification('initialized', {}));
     await f.writer.write(notification('textDocument/didOpen', {}));
@@ -69,7 +73,7 @@ async function bootstrap(SessionMessageWriter) {
   } finally { f.close(); }
 }
 
-async function retiredBootstrap(SessionMessageWriter) {
+async function retiredBootstrap(SessionMessageWriter: Writer) {
   let current = true;
   const f = fixture(SessionMessageWriter, () => current);
   try {
@@ -84,12 +88,13 @@ async function retiredBootstrap(SessionMessageWriter) {
     await refused(observed(f.writer.write(notification('initialized', {}))));
     await refused(observed(f.writer.write(request(1, 'shutdown'))));
     await refused(observed(f.writer.write(notification('exit'))));
-    await refused(observed(f.writer.write({ jsonrpc: '2.0', id: 'late-bootstrap-reply', result: null })));
+    const lateReply = { jsonrpc: '2.0', id: 'late-bootstrap-reply', result: null };
+    await refused(observed(f.writer.write(lateReply)));
     assert.deepEqual(f.messages.map(message => message.method), ['initialize']);
   } finally { f.close(); }
 }
 
-async function staleInitialization(SessionMessageWriter) {
+async function staleInitialization(SessionMessageWriter: Writer) {
   let current = true;
   const f = fixture(SessionMessageWriter, () => current);
   try {
@@ -101,17 +106,17 @@ async function staleInitialization(SessionMessageWriter) {
   } finally { f.close(); }
 }
 
-async function refusedWhileDeliveryPending(promise) {
+async function refusedWhileDeliveryPending(promise: Promise<void>) {
   const outcome = await Promise.race([
     observed(promise),
-    new Promise(resolve => setImmediate(() => resolve({ status: 'pending' }))),
+    new Promise<{status: 'pending'}>(resolve => setImmediate(() => resolve({ status: 'pending' }))),
   ]);
   assert.equal(outcome.status, 'rejected',
     'ordinary admission must refuse locally, not queue behind pending initialized delivery');
   assert.equal(outcome.reason.code, inactive);
 }
 
-async function initializedDeliveryOpensAdmission(SessionMessageWriter) {
+async function initializedDeliveryOpensAdmission(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   try {
     await f.writer.write(request(0, 'initialize', {}));
@@ -127,7 +132,7 @@ async function initializedDeliveryOpensAdmission(SessionMessageWriter) {
   } finally { f.close(); }
 }
 
-async function retirementDuringInitializedDelivery(SessionMessageWriter) {
+async function retirementDuringInitializedDelivery(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   try {
     await f.writer.write(request(0, 'initialize', {}));
@@ -146,7 +151,7 @@ async function retirementDuringInitializedDelivery(SessionMessageWriter) {
   } finally { f.close(); }
 }
 
-async function failedInitializedDelivery(SessionMessageWriter) {
+async function failedInitializedDelivery(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   try {
     await f.writer.write(request(0, 'initialize', {}));
@@ -161,7 +166,7 @@ async function failedInitializedDelivery(SessionMessageWriter) {
   } finally { f.close(); }
 }
 
-async function suspendedTraffic(SessionMessageWriter) {
+async function suspendedTraffic(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   const resume = deferred();
   const late = [
@@ -191,7 +196,7 @@ async function suspendedTraffic(SessionMessageWriter) {
   } finally { resume.resolve(); f.close(); }
 }
 
-async function admittedFifo(SessionMessageWriter) {
+async function admittedFifo(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   try {
     await initialized(f);
@@ -208,7 +213,7 @@ async function admittedFifo(SessionMessageWriter) {
   } finally { f.close(); }
 }
 
-async function refusedRpcRequest(SessionMessageWriter) {
+async function refusedRpcRequest(SessionMessageWriter: Writer) {
   const f = fixture(SessionMessageWriter);
   const input = new PassThrough();
   const connection = rpc.createMessageConnection(new rpc.StreamMessageReader(input), f.writer);
@@ -223,19 +228,19 @@ async function refusedRpcRequest(SessionMessageWriter) {
   } finally { connection.dispose(); input.destroy(); f.close(); }
 }
 
-async function bounded(check, Writer) {
-  let timer;
+async function bounded(check: (writer: Writer) => Promise<void>, Writer: Writer) {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    return await Promise.race([check(Writer), new Promise((_, reject) => {
+    return await Promise.race([check(Writer), new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(`Writer check did not settle: ${check.name}`)), 5000);
     })]);
   } finally { clearTimeout(timer); }
 }
 
 async function run() {
-  const { SessionMessageWriter } = require(process.env.DAML_WRITER_MODULE);
-  const unhandled = [];
-  const onUnhandled = reason => unhandled.push(reason);
+  const { SessionMessageWriter }: { SessionMessageWriter: Writer } = require(process.env.DAML_WRITER_MODULE!);
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
   process.on('unhandledRejection', onUnhandled);
   try {
     for (const check of [
@@ -252,7 +257,7 @@ async function run() {
     }
     await assert.rejects(() => bounded(retiredBootstrap, WriterWithoutRetirement), assert.AssertionError);
     console.log('PASS session writer oracle: missing retirement is rejected');
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(unhandled, []);
   } finally { process.removeListener('unhandledRejection', onUnhandled); }
 }

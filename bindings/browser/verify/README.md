@@ -1,12 +1,12 @@
 # Browser SDK verifier
 
-This isolated package drives the built static SDK in a real Chromium browser and type-checks a small consumer against the generated declarations. It requires Node.js 20 or newer, uses pinned Playwright 1.64.1 and TypeScript 7.0.2, and does not import the SDK's Cargo/package manifest or use a mock parser/compiler. The verifier serves the complete generated `dist/` tree from the adjacent binding package, including `snippets/` helper modules imported by `daml_browser.js`, plus its own verification modules. It allows the static preload, then blocks and reports every subsequent browser request.
+This isolated package drives the built static SDK in a real Chromium browser and type-checks a small consumer against the generated declarations. Use the repository's [pinned Node.js version](../../../.node-version). The verifier uses locked Playwright and TypeScript dependencies. It does not import the SDK's Cargo/package manifest or use a mock parser/compiler. The verifier serves the complete generated `dist/` tree, including `snippets/` helper modules imported by `daml_browser.js`, plus its own verification modules. It allows the static preload, then blocks and reports every subsequent browser request.
 
 First [build the SDK from source](../README.md#build-from-source) to generate the
 adjacent `dist/` tree, including `daml_browser.d.ts` and
-`daml_browser_bg.wasm.d.ts`. Type checking requires these real generated
-declarations. The existing `ESNext`/`Bundler` compiler settings also support
-TypeScript 7.
+`daml_browser_bg.wasm.d.ts`. Both checks require these real declarations.
+`npm run typecheck` checks the SDK consumer. `npm run verify` compiles the
+TypeScript suites in `tests/` to `.generated/tests/` before launching Chromium.
 
 From the repository root, produce the canonical source through the explicit native probe using the shared fixture, then install the pinned local development dependencies and run the browser scenario:
 
@@ -16,7 +16,7 @@ cargo run --manifest-path bindings/browser/Cargo.toml --example native-parity --
 socket_tmp=$(mktemp -d /tmp/daml-browser.XXXXXX)
 trap 'rm -rf "$socket_tmp"' EXIT
 cd bindings/browser/verify
-PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts
 npm run typecheck
 TMPDIR="$socket_tmp" CHROMIUM_PATH=/path/to/chromium npm run verify -- --dist=../dist --native-result=../../../.scratch/native-parity.json
 ```

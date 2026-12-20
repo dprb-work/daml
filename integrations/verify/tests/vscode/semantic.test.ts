@@ -1,47 +1,53 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const vscode = require('vscode');
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { readlinkSync } from 'node:fs';
+
+type Target = vscode.Location | vscode.LocationLink;
+const targetUri = (target: Target) => 'targetUri' in target ? target.targetUri : target.uri;
+const targetRange = (target: Target) => 'targetUri' in target ? target.targetSelectionRange! : target.range;
 
 const extensionId = 'dprb-work.definitively-asserted-daml';
-const command = kind => `definitivelyAssertedDaml.use${kind}`;
-const completion = (uri, line, character) => vscode.commands.executeCommand(
+const command = (kind: string) => `definitivelyAssertedDaml.use${kind}`;
+const completion = (uri: vscode.Uri, line: number, character: number) => vscode.commands.executeCommand<vscode.CompletionList>(
   'vscode.executeCompletionItemProvider', uri, new vscode.Position(line, character), undefined, 100,
 );
-const hover = (uri, line, character) => vscode.commands.executeCommand(
+const hover = (uri: vscode.Uri, line: number, character: number) => vscode.commands.executeCommand<vscode.Hover[]>(
   'vscode.executeHoverProvider', uri, new vscode.Position(line, character),
 );
-const definition = (uri, line, character) => vscode.commands.executeCommand(
+const definition = (uri: vscode.Uri, line: number, character: number) => vscode.commands.executeCommand<Target[]>(
   'vscode.executeDefinitionProvider', uri, new vscode.Position(line, character),
 );
 const verifyTrace = process.env.DAML_VERIFY_TRACE === '1';
 let retargetTraceEvents = 0;
-function traceRetarget(stage, document, alias, middle, error) {
+function traceRetarget(stage: string, document: vscode.TextDocument, alias: string, middle: string, error?: unknown) {
   if (!verifyTrace || retargetTraceEvents >= 32) return;
   retargetTraceEvents += 1;
   const time = Date.now();
-  const links = {};
+  const links: Record<string, unknown> = {};
   for (const [name, file] of [['Alias', alias], ['Middle', middle]]) {
     try {
-      links[name] = { path: file, target: require('node:fs').readlinkSync(file) };
-    } catch (failure) {
+      links[name] = { path: file, target: readlinkSync(file) };
+    } catch (caught) {
+      const failure = caught as NodeJS.ErrnoException;
       links[name] = { path: file, error: { code: failure.code ?? null, message: failure.message } };
     }
   }
   console.error(JSON.stringify({
     event: 'semantic-retarget-trace', stage, time, isoTime: new Date(time).toISOString(),
     uri: document.uri.toString(), version: document.version, closed: document.isClosed,
-    links, error: error?.stack ?? (error === undefined ? undefined : String(error)),
+    links, error: (error as Error | undefined)?.stack ?? (error === undefined ? undefined : String(error)),
   }));
 }
 
 // Subscribe before the mutation. An already empty diagnostic collection is not proof
 // that the accepted edit/context/watch notification has been processed.
-async function diagnosticsAfter(uri, predicate, action) {
+async function diagnosticsAfter(uri: vscode.Uri, predicate: (items: vscode.Diagnostic[]) => boolean, action: () => PromiseLike<unknown>) {
   const callsite = new Error('Diagnostic wait registered here').stack;
-  let subscription;
-  let timer;
-  const changed = new Promise((resolve, reject) => {
+  let subscription!: vscode.Disposable;
+  let timer: NodeJS.Timeout | undefined;
+  const changed = new Promise<vscode.Diagnostic[]>((resolve, reject) => {
     timer = setTimeout(() => reject(new Error(`No matching diagnostic event for ${uri}: ${JSON.stringify(vscode.languages.getDiagnostics(uri))}\n${callsite}`)), 15_000);
     subscription = vscode.languages.onDidChangeDiagnostics(event => {
       if (!event.uris.some(candidate => candidate.toString() === uri.toString())) return;
@@ -59,20 +65,20 @@ async function diagnosticsAfter(uri, predicate, action) {
     subscription.dispose();
   }
 }
-async function replace(document, text) {
+async function replace(document: vscode.TextDocument, text: string) {
   const edit = new vscode.WorkspaceEdit();
   edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
   assert.equal(await vscode.workspace.applyEdit(edit), true);
   assert.equal(document.getText(), text);
 }
-async function openEditorDocument(uri) {
+async function openEditorDocument(uri: vscode.Uri) {
   // workspace.openTextDocument pins the model in VS Code's extension-open
   // reference cache for up to three minutes. Open a real tab instead, so closing
   // its last editor can actually dispose the document and send didClose.
-  let subscription;
-  let timer;
-  let acceptEditor;
-  const opened = new Promise((resolve, reject) => {
+  let subscription!: vscode.Disposable;
+  let timer: NodeJS.Timeout | undefined;
+  let acceptEditor!: (editor: vscode.TextEditor | undefined) => void;
+  const opened = new Promise<vscode.TextDocument>((resolve, reject) => {
     timer = setTimeout(() => reject(new Error(`Editor did not open: ${uri}`)), 15_000);
     acceptEditor = editor => {
       if (editor?.document.uri.toString() === uri.toString()) resolve(editor.document);
@@ -89,12 +95,12 @@ async function openEditorDocument(uri) {
     subscription.dispose();
   }
 }
-async function closeReverting(document) {
+async function closeReverting(document: vscode.TextDocument) {
   await vscode.window.showTextDocument(document, { preview: false });
   await vscode.commands.executeCommand('workbench.action.files.revert');
-  let subscription;
-  let timer;
-  const closed = new Promise((resolve, reject) => {
+  let subscription!: vscode.Disposable;
+  let timer: NodeJS.Timeout | undefined;
+  const closed = new Promise<void>((resolve, reject) => {
     timer = setTimeout(() => reject(new Error(`Document did not close: ${document.uri}`)), 15_000);
     subscription = vscode.workspace.onDidCloseTextDocument(item => {
       if (item.uri.toString() === document.uri.toString()) resolve();
@@ -110,24 +116,26 @@ async function closeReverting(document) {
   }
   assert.equal(document.isClosed, true);
 }
-function findItem(result, name) {
+function findItem(result: vscode.CompletionList, name: string) {
   assert.ok(result && Array.isArray(result.items), `No completion list for ${name}`);
   const item = result.items.find(item => (typeof item.label === 'string' ? item.label : item.label.label) === name);
   assert.ok(item, `Missing completion ${name}: ${JSON.stringify(result.items)}`);
   return item;
 }
-function rangeOf(item) { return item.range?.replacing ?? item.range; }
-function hoverText(items) {
+function rangeOf(item: vscode.CompletionItem) {
+  return item.range && 'replacing' in item.range ? item.range.replacing : item.range!;
+}
+function hoverText(items: vscode.Hover[]) {
   return (items ?? []).flatMap(item => item.contents.map(content => typeof content === 'string' ? content : content.value)).join('\n');
 }
-function hasLocation(items, uri, range) {
+function hasLocation(items: Target[], uri: vscode.Uri, range: vscode.Range) {
   return (items ?? []).some(item => {
-    const target = item.targetUri ?? item.uri;
-    const selection = item.targetSelectionRange ?? item.range;
+    const target = targetUri(item);
+    const selection = targetRange(item);
     return target.toString() === uri.toString() && selection.isEqual(range);
   });
 }
-async function checkSymlinkDotContext(workspace, root) {
+async function checkSymlinkDotContext(workspace: vscode.Uri, root: string) {
   const base = path.join(root, 'uri-context');
   const a = path.join(base, 'a');
   const b = path.join(base, 'b');
@@ -163,7 +171,13 @@ async function checkSymlinkDotContext(workspace, root) {
   assert.ok(hasLocation(targets, vscode.Uri.file(path.join(rightBundle, 'Config.daml')), new vscode.Range(1, 1, 1, 9)), 'The raw symlink/.. context must navigate into b/bundle, never lexically normalized a/bundle');
   await closeReverting(document);
 }
-function definitionSymlinkRetargetCases(root) {
+type RetargetCase = {
+  name: string; chained: boolean; bundle: string; stringName: string; intName: string;
+  aliasStem: string; stringDefinition: string; intDefinition: string; alias: string;
+  middle: string; pending: string; stringSource: string; intSource: string; aliasTarget: string;
+};
+
+function definitionSymlinkRetargetCases(root: string) {
   // The runner seeded every probe file before Code launched. This function only
   // describes those fixtures; no setup events can leak into measured retargets.
   const bundle = path.join(root, 'providers');
@@ -171,7 +185,7 @@ function definitionSymlinkRetargetCases(root) {
   for (const [name, prefix, chained] of [
     ['file-retarget', 'DirectRetarget', false],
     ['file-retarget-chain', 'ChainedRetarget', true],
-  ]) {
+  ] as const) {
     const stringName = `${prefix}StringDef.daml`;
     const intName = `${prefix}IntDef.daml`;
     const middleName = `${prefix}Middle.daml`;
@@ -191,7 +205,7 @@ function definitionSymlinkRetargetCases(root) {
   }
   return cases;
 }
-async function checkAtomicDefinitionSymlinkRetarget(workspace, cases) {
+async function checkAtomicDefinitionSymlinkRetarget(workspace: vscode.Uri, cases: RetargetCase[]) {
   for (const {
     name, chained, bundle, stringName, intName, aliasStem, stringDefinition,
     intDefinition, alias, middle, pending, stringSource, intSource, aliasTarget,
@@ -248,14 +262,14 @@ async function checkAtomicDefinitionSymlinkRetarget(workspace, cases) {
   }
 }
 
-async function run() {
+export async function run() {
   const extension = vscode.extensions.getExtension(extensionId);
   assert.ok(extension, `Built source VSIX ${extensionId} was not installed`);
   assert.equal(vscode.workspace.isTrusted, true, 'Semantic filesystem tests require a trusted host');
-  const root = process.env.DAML_SEMANTIC_FIXTURE;
+  const root = process.env.DAML_SEMANTIC_FIXTURE!;
   assert.ok(root);
   const workspace = vscode.Uri.file(path.join(root, 'workspace'));
-  assert.equal(vscode.workspace.workspaceFolders[0].uri.toString(), workspace.toString());
+  assert.equal(vscode.workspace.workspaceFolders![0].uri.toString(), workspace.toString());
   const uri = vscode.Uri.joinPath(workspace, 'config.daml');
   const provider = vscode.Uri.file(path.join(root, 'providers', 'Http.daml'));
   const service = vscode.Uri.joinPath(workspace, 'app', 'Service.daml');
@@ -266,7 +280,7 @@ async function run() {
   assert.equal(vscode.workspace.getWorkspaceFolder(provider), undefined, 'Watch target must really be outside workspace');
   const retargetCases = definitionSymlinkRetargetCases(root);
   await extension.activate();
-  let document;
+  let document!: vscode.TextDocument;
   await diagnosticsAfter(uri, items => items.length > 0, async () => {
     document = await openEditorDocument(uri);
     await replace(document, '{ broken:');
@@ -285,8 +299,8 @@ async function run() {
   const endpointTargets = await definition(uri, 3, 6);
   assert.ok(hasLocation(endpointTargets, provider, new vscode.Range(1, 2, 1, 10)), `Field must navigate to its declaration: ${JSON.stringify(endpointTargets)}`);
   const serviceTargets = await definition(uri, 0, 5);
-  assert.ok(serviceTargets.some(target => (target.targetUri ?? target.uri).toString() === service.toString()
-    && (target.targetSelectionRange ?? target.range).start.isEqual(new vscode.Position(0, 0))), 'Tag must navigate to the actual native source');
+  assert.ok(serviceTargets.some(target => targetUri(target).toString() === service.toString()
+    && targetRange(target).start.isEqual(new vscode.Position(0, 0))), 'Tag must navigate to the actual native source');
 
   const prefix = '!app.Service {\n  name: "demo"\n  adapter: !providers.Http {\n    endpoint: "https://example.com"\n    time';
   await diagnosticsAfter(uri, items => items.length > 0, () => replace(document, prefix));
@@ -363,7 +377,7 @@ async function run() {
   // Rejected replacement must not drop the established semantic selection or
   // its external dependency watcher. Do not install a valid context afterward:
   // the next disk edits must still be observed through the existing membership.
-  await assert.rejects(() => vscode.commands.executeCommand(command('Configuration'), {
+  await assert.rejects(async () => vscode.commands.executeCommand(command('Configuration'), {
     uri: uri.toString(), bundleRoot: 'https://example.invalid/bundle',
   }));
   assert.match(hoverText(await hover(uri, 3, 6)), /string/i);
@@ -387,4 +401,3 @@ async function run() {
   await checkSymlinkDotContext(workspace, root);
 }
 
-module.exports = { run };

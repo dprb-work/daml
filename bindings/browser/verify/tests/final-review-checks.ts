@@ -1,9 +1,12 @@
+import type * as Sdk from '/daml_browser.js';
+import type { DamlError, SemanticNode } from '/daml_browser.js';
+
 // Preserve the source-only API's independent value and provenance caps.
-export function runFinalReviewChecks(sdk) {
-  const fail = (message) => { throw new Error(`final review browser contract: ${message}`); };
+export function runFinalReviewChecks(sdk: typeof Sdk) {
+  function fail(message: string): never { throw new Error(`final review browser contract: ${message}`); }
   const outerKey = 'k'.repeat(65_000);
   const leaf = 'x'.repeat(1_000_000);
-  let value = { kind: 'string', value: leaf };
+  let value: SemanticNode = { kind: 'string', value: leaf };
   for (let index = 0; index < 118; index += 1) {
     value = { kind: 'map', entries: [{ key: 'a', value }] };
   }
@@ -19,7 +22,8 @@ export function runFinalReviewChecks(sdk) {
     // bytes each fit eight MiB, but their sum does not. Do not log the payload.
     try {
       ordinary = schemas.resolve(document);
-    } catch (error) {
+    } catch (caught) {
+      const error = caught as DamlError;
       fail(`ordinary source resolve must preserve separate caps (${error?.category}/${error?.kind})`);
     }
     let actual = ordinary.value();
@@ -53,7 +57,7 @@ export function runFinalReviewChecks(sdk) {
         materialize() { return null; },
       });
     } catch (error) {
-      boundedFailure = error;
+      boundedFailure = error as DamlError;
     }
     if (staged) staged.free();
     if (boundedFailure?.kind !== 'LimitExceeded' ||

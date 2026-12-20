@@ -1,10 +1,10 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vscodeOniguruma = require('vscode-oniguruma');
-const vscodeTextmate = require('vscode-textmate');
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as vscodeOniguruma from 'vscode-oniguruma';
+import * as vscodeTextmate from 'vscode-textmate';
 
-const repo = path.resolve(__dirname, '../../..');
+const repo = path.resolve(__dirname, '../../../../..');
 const grammarPath = process.env.DAML_GRAMMAR_PATH || path.join(repo, 'integrations/vscode/syntaxes/daml.tmLanguage.json');
 const grammar = JSON.parse(fs.readFileSync(grammarPath, 'utf8'));
 const wasm = fs.readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm'));
@@ -18,15 +18,15 @@ async function main() {
     }),
     loadGrammar: async scopeName => scopeName === 'source.daml' ? grammar : null,
   });
-  const tokenizer = await registry.loadGrammar('source.daml');
-  const scopesAt = (line, offset, ruleStack) => {
+  const tokenizer = (await registry.loadGrammar('source.daml'))!;
+  const scopesAt = (line: string, offset: number, ruleStack: vscodeTextmate.StateStack) => {
     const result = tokenizer.tokenizeLine(line, ruleStack);
     const token = result.tokens.find(candidate => candidate.startIndex <= offset && offset < candidate.endIndex);
     assert.ok(token, `No token at offset ${offset} in ${JSON.stringify(line)}`);
     return token.scopes;
   };
-  const has = (scopes, expected) => assert.ok(scopes.includes(expected), `Expected ${expected} in ${scopes.join(' ')}`);
-  const lacks = (scopes, rejected) => assert.ok(!scopes.includes(rejected), `Unexpected ${rejected} in ${scopes.join(' ')}`);
+  const has = (scopes: string[], expected: string) => assert.ok(scopes.includes(expected), `Expected ${expected} in ${scopes.join(' ')}`);
+  const lacks = (scopes: string[], rejected: string) => assert.ok(!scopes.includes(rejected), `Unexpected ${rejected} in ${scopes.join(' ')}`);
 
   let stack = vscodeTextmate.INITIAL;
   const escapedBackslash = '"ends with slash \\\\" # trailing comment';

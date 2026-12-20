@@ -81,7 +81,7 @@ jobs:
         run: |
           socket_tmp=$(mktemp -d /tmp/daml-browser.XXXXXX)
           trap 'rm -rf "$socket_tmp"' EXIT
-          TMPDIR="$socket_tmp" node bindings/browser/verify/run.mjs --dist="$RUNNER_TEMP/daml-browser-sdk/package/dist" --native-result="$RUNNER_TEMP/native-parity.json"
+          TMPDIR="$socket_tmp" npm --prefix bindings/browser/verify run verify -- --dist="$RUNNER_TEMP/daml-browser-sdk/package/dist" --native-result="$RUNNER_TEMP/native-parity.json"
       - name: Retain the qualified browser package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
