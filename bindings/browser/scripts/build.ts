@@ -49,7 +49,7 @@ export async function fingerprint() {
     join(root, 'Cargo.toml'), join(root, 'Cargo.lock'), join(root, 'package.json'),
     ...await files(join(repository, 'src')), ...await files(join(root, 'src')),
     ...await files(join(root, 'scripts')),
-  ].sort();
+  ].sort(); // NOSONAR: typescript:S2871 - Locale-independent path ordering keeps source fingerprints reproducible.
   const digest = createHash('sha256');
   for (const path of selected) {
     digest.update(relative(repository, path).split('\\').join('/'));
@@ -79,7 +79,7 @@ export async function build(args = process.argv.slice(2)) {
   run(generator, [join(metadata.target_directory, 'wasm32-unknown-unknown', profile, 'daml_browser.wasm'), '--target', 'web', '--out-dir', dist, '--out-name', 'daml_browser'], { stdio: 'inherit' });
   if (await fingerprint() !== before) throw new Error('producer inputs changed during SDK build; output is not a verified source snapshot');
   const outputs: Record<string, string> = {};
-  for (const path of (await files(dist)).sort()) {
+  for (const path of (await files(dist)).sort()) { // NOSONAR: typescript:S2871 - Locale-independent path ordering keeps recorded output sets reproducible.
     outputs[relative(root, path).split('\\').join('/')] = createHash('sha256').update(await readFile(path)).digest('hex');
   }
   const provenance = {

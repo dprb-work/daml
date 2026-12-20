@@ -7,7 +7,7 @@ const provenance: BuildProvenance = JSON.parse(await readFile(join(root, 'BUILD.
 if (provenance.profile !== 'release') throw new Error('package requires a release SDK build, not --dev');
 if (provenance.source_sha256 !== await fingerprint()) throw new Error('SDK producer inputs changed after build');
 const actualFiles = (await files(join(root, 'dist'))).map(path => relative(root, path).split('\\').join('/')).sort();
-const recordedFiles = Object.keys(provenance.outputs).sort();
+const recordedFiles = Object.keys(provenance.outputs).sort(); // NOSONAR: typescript:S2871 - Match the producer's locale-independent output ordering.
 if (actualFiles.length !== recordedFiles.length || actualFiles.some((name, index) => name !== recordedFiles[index])) {
   throw new Error('built SDK distribution file set changed');
 }
