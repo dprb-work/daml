@@ -23,7 +23,7 @@ permissions:
 jobs:
   versions:
     name: Shipping version policy
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER && format('{0}-ubuntu-2404', vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,7 +101,7 @@ jobs:
     name: Collect candidate and run complete release security suite
     needs: [versions, core, editors, binaries, browser]
     if: inputs.prepare_release
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER && format('{0}-ubuntu-2404', vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
