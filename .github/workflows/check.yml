@@ -28,6 +28,7 @@ jobs:
   plan:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     outputs:
       tier: ${{ steps.plan.outputs.tier }}
       checks: ${{ steps.plan.outputs.checks }}
@@ -196,6 +197,7 @@ jobs:
     needs: [plan, heavy]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -289,6 +291,7 @@ jobs:
     needs: [plan, heavy, required]
     if: always() && (github.event_name == 'schedule' || inputs.mode == 'nightly')
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       issues: write
     steps:
