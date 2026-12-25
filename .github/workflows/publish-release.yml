@@ -46,7 +46,7 @@ jobs:
   preflight:
     name: Read-only admission before human approval
     if: github.repository == 'dprb-work/daml' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-22.04
+    runs-on: ${{ vars.CI_RUNNER && format('{0}-ubuntu-2204', vars.CI_RUNNER) || 'ubuntu-22.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -83,7 +83,7 @@ jobs:
     if: >-
       github.repository == 'dprb-work/daml' && github.ref == 'refs/heads/main' &&
       needs.preflight.result == 'success' && needs.preflight.outputs.artifact_id != ''
-    runs-on: ubuntu-22.04
+    runs-on: ${{ vars.CI_RUNNER && format('{0}-ubuntu-2204', vars.CI_RUNNER) || 'ubuntu-22.04' }}
     timeout-minutes: 20
     environment:
       name: release

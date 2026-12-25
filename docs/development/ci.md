@@ -32,6 +32,11 @@ so `Required` cannot pass. This adds no job or event trigger; later title/body
 edits are not rescanned. See
 [private-information scanning](../security.md).
 
+Linux jobs resolve `CI_RUNNER`, a repository or organization variable, as a
+base runner label. `ubicloud-standard-2` selects the matching Ubuntu 22.04 or
+24.04 x64 label. With the variable unset, each job retains its original GitHub
+image; the native macOS and Windows matrix entries are unchanged in both modes.
+
 ## Shared local and hosted source checks
 
 `scripts/ci-plan.py` is the only path-to-check-set owner.
