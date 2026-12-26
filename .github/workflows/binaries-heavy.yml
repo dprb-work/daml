@@ -57,7 +57,7 @@ jobs:
         run: |
           python -c 'from pathlib import Path; import subprocess,sys; archives=[p for p in Path("dist").iterdir() if p.name.endswith((".tar.gz",".zip"))]; assert len(archives)==1, archives; subprocess.run([sys.executable,"skills/verify-daml-distribution/scripts/archive.py",str(archives[0])],check=True)'
       - name: Retain private binary artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: daml-${{ matrix.target }}
           path: dist/*
@@ -84,7 +84,7 @@ jobs:
       - name: Verify the same wheel on CPython 3.13
         run: python skills/verify-daml-distribution/scripts/wheel.py dist/python/*.whl
       - name: Retain candidate Python wheels
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: daml-config-${{ matrix.target }}
           path: dist/python/*
