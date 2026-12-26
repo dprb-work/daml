@@ -38,7 +38,7 @@ types = ["pydantic>=2.14.2,<3"]
 dev = [
     "maturin==1.16.0",
     "pytest>=9,<10",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "pydantic>=2.14.2,<3",
     "msgspec==0.23.0",
 ]
