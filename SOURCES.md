@@ -214,17 +214,20 @@ Linux CLI archive, pinned by SHA-256
 This is build tooling, not an additional SDK runtime dependency.
 
 The VSIX producer pins `@vscode/vsce` 4.1.1. Its parent-scoped npm override selects
-`minimatch` 11.0.10 instead of that packager's declared `^10.2.6`, to remediate
+`minimatch` 11.0.25 instead of that packager's declared `^10.2.6`, to remediate
 CVE-2026-118764, [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
 (fixed in 11.0.7), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)
-(fixed in 11.0.8), and [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)
-(fixed in 11.0.10). The 30 November 2026 release clears the 72-hour cooldown;
+(fixed in 11.0.8), [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)
+(fixed in 11.0.10), and [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
+(fixed in 11.0.25; also covers [GHSA-69rp-mmxg-f33g](https://github.com/advisories/GHSA-69rp-mmxg-f33g)).
+The 25 December 2026 minimatch 11.0.25 release clears the 72-hour cooldown;
 no age exception is needed. Release-side dependency inspection found that VSCE 4.1.0
 and 4.1.1-0 still declare the affected range. This is a bounded local dependency
 override, not upstream endorsement or an advisory suppression. The inspected
 VSCE calls use retained named minimatch APIs through CommonJS, and the release
 build uses Node 24.22.3. The language client requests `minimatch` `^11.0.9`
-directly. Both resolve to 11.0.10, which supports Node 20 or 22 and later.
+directly. Both resolve to 11.0.25, which supports Node 20 or 22 and later; the
+regenerated lock resolves its `@isaacs/nonrecursive-glob-match` child to 1.1.13.
 Real VSIX packaging, installed Electron-host behavior and a fresh complete Trivy
 scan must establish compatibility and remediation before release acceptance;
 the override alone is not passing evidence.
